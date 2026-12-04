@@ -182,6 +182,43 @@ export function createSharedCaseResources(polyMaps) {
   const backPaneMat = plasticPaneMat.clone();
   backPaneMat.opacity = 0.14;
 
+  // Hero Close-Up Optical Polycarbonate (razor-clear crystal acrylic with crisp Fresnel bevels
+  // and hairline micro-scratches — preserves 100% crisp disc ink & zero background bleed-through)
+  const heroPlasticPaneMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#ffffff'),
+    metalness: 0.04,
+    roughness: 0.035,
+    roughnessMap: polyMaps.roughnessMap,
+    bumpMap: polyMaps.bumpMap,
+    bumpScale: 0.0028,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.018,
+    ior: 1.52,
+    reflectivity: 1.0,
+    specularIntensity: 1.0,
+    envMapIntensity: 2.35,
+    transparent: true,
+    opacity: 0.085,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const heroPlasticRimMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#dce5f2'),
+    metalness: 0.16,
+    roughness: 0.06,
+    roughnessMap: polyMaps.roughnessMap,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.025,
+    ior: 1.54,
+    reflectivity: 1.0,
+    specularIntensity: 1.0,
+    envMapIntensity: 3.1,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+  });
+
   // Disc edge metallic silver
   const discEdgeMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#cfd6e0'),
@@ -259,6 +296,13 @@ export function createSharedCaseResources(polyMaps) {
 
       backPaneMat.color.set('#ffffff');
       backPaneMat.opacity = 0.13;
+
+      heroPlasticPaneMat.color.set('#ffffff');
+      heroPlasticPaneMat.opacity = 0.08;
+      heroPlasticPaneMat.envMapIntensity = 2.0;
+      heroPlasticRimMat.color.set('#8f99a8');
+      heroPlasticRimMat.opacity = 0.52;
+      heroPlasticRimMat.envMapIntensity = 2.4;
     } else {
       // On dark midnight listening room, luminous ice-clear specular highlights shine on dark backdrop
       plasticPaneMat.color.set('#dce8ff');
@@ -278,6 +322,13 @@ export function createSharedCaseResources(polyMaps) {
 
       backPaneMat.color.set('#eef4ff');
       backPaneMat.opacity = 0.14;
+
+      heroPlasticPaneMat.color.set('#e2eeff');
+      heroPlasticPaneMat.opacity = 0.105;
+      heroPlasticPaneMat.envMapIntensity = 2.85;
+      heroPlasticRimMat.color.set('#d5e2f5');
+      heroPlasticRimMat.opacity = 0.46;
+      heroPlasticRimMat.envMapIntensity = 3.2;
     }
   }
 
@@ -286,6 +337,8 @@ export function createSharedCaseResources(polyMaps) {
     materials: {
       plasticPaneMat,
       plasticRimMat,
+      heroPlasticPaneMat,
+      heroPlasticRimMat,
       trayMat,
       hubMat,
       backPaneMat,
@@ -549,6 +602,18 @@ export function createCdCase(album, index, shared) {
     }
   }
 
+  let isHeroOptics = false;
+  function setHeroOptics(enabled) {
+    if (isHeroOptics === enabled) return;
+    isHeroOptics = enabled;
+    const pane = enabled ? M.heroPlasticPaneMat : M.plasticPaneMat;
+    const rim = enabled ? M.heroPlasticRimMat : M.plasticRimMat;
+    lidFace.material = pane;
+    backPane.material = enabled ? M.heroPlasticPaneMat : M.backPaneMat;
+    lidRim.material = rim;
+    baseRim.material = rim;
+  }
+
   return {
     album,
     index,
@@ -561,6 +626,7 @@ export function createCdCase(album, index, shared) {
     hitBox,
     setCustomCoverImage,
     refreshMetadataTextures,
+    setHeroOptics,
     // Animation state fields
     currentPos: new THREE.Vector3(),
     targetPos: new THREE.Vector3(),

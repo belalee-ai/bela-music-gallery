@@ -668,6 +668,64 @@ body {
   margin-top: 5px;
 }
 
+/* =========================================================
+   Apple Replay-inspired Minimalist 2026 Tour Intro Curtain
+   ========================================================= */
+.tour-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-intro.hidden {
+  opacity: 0;
+}
+
+.tour-intro-inner {
+  text-align: center;
+  transform: translateY(0) scale(1);
+  transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease;
+}
+
+.tour-intro.hidden .tour-intro-inner {
+  transform: translateY(22px) scale(0.95);
+  opacity: 0;
+}
+
+.tour-intro.exiting .tour-intro-inner {
+  transform: translateY(-28px) scale(1.06);
+  opacity: 0;
+}
+
+.tour-intro-year {
+  font-size: clamp(92px, 19vw, 220px);
+  font-weight: 200;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+  color: var(--text-primary);
+  opacity: 0.92;
+  text-shadow: 0 18px 48px rgba(0, 0, 0, 0.08);
+}
+
+body[data-theme="dark"] .tour-intro-year {
+  text-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+
+.tour-intro-sub {
+  margin-top: 14px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
 @media (max-width: 680px) {
   .minimal-top-right {
     top: 14px;

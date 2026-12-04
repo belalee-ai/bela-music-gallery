@@ -262,20 +262,135 @@ export function createListeningStage(scene) {
   shadowPlane.receiveShadow = true;
   stageGroup.add(shadowPlane);
 
+  // 4. Grounded Hero Contact Shadow (dual-layer crisp AO core + soft tabletop penumbra)
+  const contactCanvas = document.createElement('canvas');
+  contactCanvas.width = 512;
+  contactCanvas.height = 256;
+  const cCtx = contactCanvas.getContext('2d');
+  cCtx.clearRect(0, 0, 512, 256);
+
+  // Wide soft ambient penumbra
+  cCtx.save();
+  cCtx.translate(256, 128);
+  cCtx.scale(1.0, 0.44);
+  const outerGrad = cCtx.createRadialGradient(0, 0, 12, 0, 0, 225);
+  outerGrad.addColorStop(0, 'rgba(18, 14, 10, 0.56)');
+  outerGrad.addColorStop(0.45, 'rgba(18, 14, 10, 0.24)');
+  outerGrad.addColorStop(0.78, 'rgba(18, 14, 10, 0.06)');
+  outerGrad.addColorStop(1, 'rgba(18, 14, 10, 0.0)');
+  cCtx.fillStyle = outerGrad;
+  cCtx.beginPath();
+  cCtx.arc(0, 0, 225, 0, Math.PI * 2);
+  cCtx.fill();
+  cCtx.restore();
+
+  // Tight inner contact core directly under case bottom rim
+  cCtx.save();
+  cCtx.translate(256, 128);
+  cCtx.scale(1.0, 0.16);
+  const innerGrad = cCtx.createRadialGradient(0, 0, 4, 0, 0, 145);
+  innerGrad.addColorStop(0, 'rgba(12, 9, 6, 0.65)');
+  innerGrad.addColorStop(0.65, 'rgba(12, 9, 6, 0.22)');
+  innerGrad.addColorStop(1, 'rgba(12, 9, 6, 0.0)');
+  cCtx.fillStyle = innerGrad;
+  cCtx.beginPath();
+  cCtx.arc(0, 0, 145, 0, Math.PI * 2);
+  cCtx.fill();
+  cCtx.restore();
+
+  const contactTex = new THREE.CanvasTexture(contactCanvas);
+  const contactMat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const contactShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), contactMat);
+  contactShadowMesh.rotation.x = -Math.PI / 2;
+  contactShadowMesh.position.set(0, -1.028, 0.45);
+  stageGroup.add(contactShadowMesh);
+
+  // 5. Giant Spatial Editorial Month Watermark projected gently on the gallery back wall
+  const watermarkCache = new Map();
+  let currentWatermarkKey = '';
+
+  function getWatermarkTexture(album, isLight) {
+    const key = `${album.id}-${isLight ? 'L' : 'D'}`;
+    if (watermarkCache.has(key)) return watermarkCache.get(key);
+
+    const w = 2048;
+    const h = 1024;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    const ink = isLight ? '32, 26, 20' : '242, 245, 255';
+
+    // Oversized ultra-light architectural month numeral
+    ctx.fillStyle = `rgba(${ink}, 1.0)`;
+    ctx.font = '200 660px "Helvetica Neue", "Inter", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(album.monthNum || '01', w * 0.5, h * 0.47);
+
+    // Whisper-wide editorial subtitle underneath
+    ctx.fillStyle = `rgba(${ink}, 0.72)`;
+    ctx.font = '500 54px "SF Mono", Menlo, monospace';
+    const sub = `${album.monthShort || 'JAN'}   ·   ${album.year || '2026'}   ·   ${album.monthZh || ''}`;
+    ctx.fillText(sub, w * 0.5, h * 0.84);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    watermarkCache.set(key, tex);
+    return tex;
+  }
+
+  const watermarkMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const watermarkMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 4.6), watermarkMat);
+  watermarkMesh.position.set(0, 0.72, -3.65);
+  stageGroup.add(watermarkMesh);
+
   scene.add(stageGroup);
 
   const targetAuraColor = new THREE.Color('#e8c49a');
   let targetAuraOpacity = 0.24;
+  let currentThemeIsLight = true;
+
+  let baseShadowOpacity = 0.16;
+  let targetShadowPlaneOpacity = 0.16;
+  let targetContactX = 0;
+  let targetContactZ = 0.45;
+  let targetContactScaleX = 1.0;
+  let targetContactOpacity = 0.0;
+
+  let targetWatermarkOpacity = 0.0;
+  let targetWatermarkY = 0.72;
+  let activeWatermarkAlbum = null;
 
   function applyTheme(themeId) {
     const cfg = STUDIO_THEMES[themeId] || STUDIO_THEMES['warm-oak'];
+    currentThemeIsLight = cfg.isLight;
     tableMat.map = textures[cfg.tableStyle];
     tableMat.roughness = cfg.tableStyle === 'walnut' ? 0.62 : 0.8;
     tableMat.needsUpdate = true;
 
+    baseShadowOpacity = cfg.shadowOpacity;
+    targetShadowPlaneOpacity = cfg.shadowOpacity;
     shadowMat.opacity = cfg.shadowOpacity;
     targetAuraOpacity = cfg.wallGlowAlpha;
     grooveMat.opacity = cfg.isLight ? 0.055 : 0.25;
+
+    if (activeWatermarkAlbum) {
+      watermarkMat.map = getWatermarkTexture(activeWatermarkAlbum, currentThemeIsLight);
+      watermarkMat.needsUpdate = true;
+    }
   }
 
   function setMoodAccent(hexColor, boost = 1.0) {
@@ -283,13 +398,84 @@ export function createListeningStage(scene) {
     auraMat.userData.boost = boost;
   }
 
+  function setHeroContactShadow(x, z, widthScale, opacity) {
+    targetContactX = x;
+    targetContactZ = z;
+    targetContactScaleX = widthScale;
+    targetContactOpacity = opacity;
+    // Smoothly fade out harsh directional shadow strip when hero contact shadow grounds the close-up CD
+    targetShadowPlaneOpacity = opacity > 0.05 ? 0.0 : baseShadowOpacity;
+  }
+
+  function setWatermarkMonth(album, opacity = 0.09, yPos = 0.72, resetSlide = false) {
+    if (!album) {
+      targetWatermarkOpacity = 0.0;
+      return;
+    }
+    const key = `${album.id}-${currentThemeIsLight ? 'L' : 'D'}`;
+    if (key !== currentWatermarkKey) {
+      currentWatermarkKey = key;
+      activeWatermarkAlbum = album;
+      watermarkMat.map = getWatermarkTexture(album, currentThemeIsLight);
+      watermarkMat.needsUpdate = true;
+      if (resetSlide) {
+        watermarkMesh.position.y = yPos - 0.34;
+        watermarkMat.opacity = Math.min(watermarkMat.opacity, 0.01);
+      }
+    }
+    targetWatermarkOpacity = opacity;
+    targetWatermarkY = yPos;
+  }
+
   function update(dt) {
-    const factor = 1 - Math.exp(-3.5 * dt);
+    const factor = 1 - Math.exp(-3.8 * dt);
+    const fastFactor = 1 - Math.exp(-7.2 * dt);
+
     auraMat.color.lerp(targetAuraColor, factor);
     const boost = auraMat.userData.boost || 1.0;
     auraMat.opacity = THREE.MathUtils.lerp(
       auraMat.opacity,
-      Math.min(0.55, targetAuraOpacity * boost),
+      Math.min(0.58, targetAuraOpacity * boost),
+      factor
+    );
+
+    // Smooth hero contact shadow grounding
+    contactShadowMesh.position.x = THREE.MathUtils.lerp(
+      contactShadowMesh.position.x,
+      targetContactX,
+      fastFactor
+    );
+    contactShadowMesh.position.z = THREE.MathUtils.lerp(
+      contactShadowMesh.position.z,
+      targetContactZ,
+      fastFactor
+    );
+    contactShadowMesh.scale.x = THREE.MathUtils.lerp(
+      contactShadowMesh.scale.x,
+      targetContactScaleX,
+      fastFactor
+    );
+    const themeShadowBoost = currentThemeIsLight ? 0.58 : 0.92;
+    contactMat.opacity = THREE.MathUtils.lerp(
+      contactMat.opacity,
+      targetContactOpacity * themeShadowBoost,
+      fastFactor
+    );
+    shadowMat.opacity = THREE.MathUtils.lerp(
+      shadowMat.opacity,
+      targetShadowPlaneOpacity,
+      fastFactor
+    );
+
+    // Smooth giant editorial month watermark on back gallery wall
+    watermarkMesh.position.y = THREE.MathUtils.lerp(
+      watermarkMesh.position.y,
+      targetWatermarkY,
+      factor
+    );
+    watermarkMat.opacity = THREE.MathUtils.lerp(
+      watermarkMat.opacity,
+      targetWatermarkOpacity,
       factor
     );
   }
@@ -298,6 +484,8 @@ export function createListeningStage(scene) {
     stageGroup,
     applyTheme,
     setMoodAccent,
+    setHeroContactShadow,
+    setWatermarkMonth,
     update,
   };
 }
