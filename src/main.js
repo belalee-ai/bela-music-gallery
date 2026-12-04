@@ -12,7 +12,6 @@ import { CdAudioEngine } from './audio/cdAudioEngine.js';
 
 const STORAGE_KEY = 'bela-2026-cd-recap-v1';
 
-// Deep-clone defaults and overlay any saved user customizations from localStorage
 function loadAlbumsState() {
   const cloned = DEFAULT_ALBUMS.map((a) => ({
     ...a,
@@ -33,7 +32,7 @@ function loadAlbumsState() {
       }
     });
   } catch {
-    // ignore corrupt localStorage
+    // ignore corrupt storage
   }
   return cloned;
 }
@@ -142,7 +141,7 @@ const cdCases = albums.map((album, idx) => {
   return cd;
 });
 
-const initialScroll = 5.2; // Start near mid-year (June/July) so all seasons fan gracefully on both sides
+const initialScroll = 5.2;
 cdCases.forEach((cd, idx) => {
   const t = computeLayoutTransform('skewed', idx, cdCases.length, initialScroll, 0, 0, cd.album.playCount);
   cd.currentPos.copy(t.pos);
@@ -172,53 +171,43 @@ const state = {
   selectedIndex: -1,
   isLidOpen: false,
 
-  // Auto Recap Tour state
   isTourRunning: false,
   tourTimer: null,
 
-  // Customization Drawer state
   isEditorOpen: false,
   editorMonthIndex: 0,
 
-  // 360° free inspection rotation
   inspectRotX: 0,
   inspectRotY: 0,
   targetInspectRotX: 0.04,
-  targetInspectRotY: -0.08,
+  targetInspectRotY: -0.06,
 
-  // Pointer tracking
   isPointerDown: false,
   pointerMoved: false,
   downX: 0,
   downY: 0,
   lastX: 0,
   lastY: 0,
-  hasInteracted: false,
 };
 
 // =========================================================
-// 4. UI REFERENCES & HELPERS
+// 4. MINIMAL UI REFERENCES & CONTROLLERS
 // =========================================================
-const browseTopbar = document.getElementById('browse-topbar');
 const btnTour = document.getElementById('btn-tour');
-const btnTourStop = document.getElementById('btn-tour-stop');
+const tourIconPlay = document.getElementById('tour-icon-play');
+const tourIconStop = document.getElementById('tour-icon-stop');
+const tourBadge = document.getElementById('tour-badge');
+const tourBadgeText = document.getElementById('tour-badge-text');
 
 const layoutDock = document.getElementById('layout-dock');
-const monthStrip = document.getElementById('month-strip');
 const inspectDock = document.getElementById('inspect-dock');
-const inspectHeader = document.getElementById('inspect-header');
-const playerBar = document.getElementById('player-bar');
-const hintToast = document.getElementById('hint-toast');
+const inlinePlayer = document.getElementById('inline-player');
 const dropOverlay = document.getElementById('drop-overlay');
 
 const btnSidePrev = document.getElementById('btn-side-prev');
 const btnSideNext = document.getElementById('btn-side-next');
 const btnPrevTrack = document.getElementById('btn-prev-track');
 const btnNextTrack = document.getElementById('btn-next-track');
-
-const metaCatalog = document.getElementById('meta-catalog');
-const metaTitle = document.getElementById('meta-title');
-const metaArtist = document.getElementById('meta-artist');
 
 const btnBack = document.getElementById('btn-back');
 const btnToggleLid = document.getElementById('btn-toggle-lid');
@@ -228,12 +217,8 @@ const btnFlip = document.getElementById('btn-flip');
 const btnPlayPause = document.getElementById('btn-play-pause');
 const iconPause = document.getElementById('icon-pause');
 const iconPlay = document.getElementById('icon-play');
-const trackNameEl = document.getElementById('track-name');
-const trackTimeEl = document.getElementById('track-time');
 const progressTrack = document.getElementById('progress-track');
 const progressFill = document.getElementById('progress-fill');
-const inputAudio = document.getElementById('input-audio');
-const inputCover = document.getElementById('input-cover');
 
 // Drawer DOM
 const btnOpenEditor = document.getElementById('btn-open-editor');
@@ -253,47 +238,8 @@ const btnExportJson = document.getElementById('btn-export-json');
 const inputImportJson = document.getElementById('input-import-json');
 const btnResetData = document.getElementById('btn-reset-data');
 
-function formatTime(sec) {
-  const s = Math.max(0, Math.floor(sec || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${r < 10 ? '0' : ''}${r}`;
-}
-
 function pad2(n) {
   return n < 10 ? `0${n}` : `${n}`;
-}
-
-function showHint(text, autoFadeMs = 3600) {
-  hintToast.textContent = text;
-  hintToast.classList.remove('fade');
-  clearTimeout(showHint._timer);
-  showHint._timer = setTimeout(() => {
-    hintToast.classList.add('fade');
-  }, autoFadeMs);
-}
-
-// Build 12-Month Quick Timeline buttons in Browse Mode
-const monthDotButtons = albums.map((album, idx) => {
-  const btn = document.createElement('button');
-  btn.className = 'month-dot-btn';
-  btn.textContent = album.monthNum;
-  btn.title = `${album.monthZh} · ${album.title}`;
-  btn.addEventListener('click', () => {
-    if (Math.abs(state.targetScrollOffset - idx) < 0.35) {
-      enterInspectMode(idx);
-    } else {
-      state.targetScrollOffset = idx;
-    }
-  });
-  monthStrip.appendChild(btn);
-  return btn;
-});
-
-function syncMonthStripActive(activeIdx) {
-  monthDotButtons.forEach((btn, idx) => {
-    btn.classList.toggle('active', idx === activeIdx);
-  });
 }
 
 function applyStudioTheme(themeId) {
@@ -301,7 +247,7 @@ function applyStudioTheme(themeId) {
   state.studioTheme = cfg.id;
 
   document.body.dataset.theme = cfg.isLight ? 'light' : 'dark';
-  document.querySelectorAll('.theme-btn').forEach((btn) => {
+  document.querySelectorAll('.swatch-dot').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.studio === cfg.id);
   });
 
@@ -337,22 +283,14 @@ function updatePlayPauseIcons() {
 
 function updateLidButtonUI() {
   if (state.isLidOpen) {
-    lidBtnLabel.textContent = 'Close Case';
+    lidBtnLabel.textContent = 'Close';
     btnToggleLid.classList.add('is-open');
+    inlinePlayer.classList.remove('hidden');
   } else {
-    lidBtnLabel.textContent = 'Open Case';
+    lidBtnLabel.textContent = 'Open';
     btnToggleLid.classList.remove('is-open');
+    inlinePlayer.classList.add('hidden');
   }
-}
-
-function updateInspectMetadata(index) {
-  const cd = cdCases[index];
-  const a = cd.album;
-  metaCatalog.textContent = `${a.monthNum} · ${a.monthShort} · ${a.monthZh}  ·  ${pad2(index + 1)} / ${pad2(cdCases.length)}`;
-  metaTitle.textContent = a.title;
-  metaArtist.textContent = `${a.artist}  ·  #${a.moodTag}`;
-  trackNameEl.textContent = audioEngine.getTrackDisplayName(a);
-  listeningStage.setMoodAccent(a.accent, state.isLidOpen ? 1.4 : 1.0);
 }
 
 function setLayout(newLayout) {
@@ -376,22 +314,16 @@ function enterInspectMode(index, autoOpen = false) {
 
   const cd = cdCases[index];
   cd.targetLidAngle = 0;
+  listeningStage.setMoodAccent(cd.album.accent, 1.0);
 
-  updateInspectMetadata(index);
-
-  browseTopbar.classList.add('hidden');
   layoutDock.classList.add('hidden');
   inspectDock.classList.remove('hidden');
-  inspectHeader.classList.remove('hidden');
   btnSidePrev.classList.remove('hidden');
   btnSideNext.classList.remove('hidden');
-  playerBar.classList.add('hidden');
   updateLidButtonUI();
 
   if (autoOpen) {
     setLidOpen(true);
-  } else {
-    showHint('点击盒盖 180° 掀开读当月回忆 & 听歌 · 按 ← / → 切换月份', 4400);
   }
 }
 
@@ -420,8 +352,8 @@ function switchInspectAlbum(delta, forceOpen = null) {
 
   state.targetInspectRotX = 0.03;
   state.targetInspectRotY = shouldStayOpen ? 0 : -0.06;
+  listeningStage.setMoodAccent(newCd.album.accent, shouldStayOpen ? 1.4 : 1.0);
 
-  updateInspectMetadata(nextIdx);
   if (state.isEditorOpen) {
     loadMonthIntoEditor(nextIdx, false);
   }
@@ -435,10 +367,8 @@ function switchInspectAlbum(delta, forceOpen = null) {
     } else {
       audioEngine.currentAlbum = newCd.album;
     }
-    playerBar.classList.remove('hidden');
   } else {
     state.isLidOpen = false;
-    playerBar.classList.add('hidden');
   }
 
   updateLidButtonUI();
@@ -446,7 +376,7 @@ function switchInspectAlbum(delta, forceOpen = null) {
 }
 
 function exitInspectMode() {
-  stopRecapTour(false);
+  stopRecapTour();
   if (state.mode !== 'inspect') return;
 
   if (state.isLidOpen) {
@@ -455,20 +385,15 @@ function exitInspectMode() {
   }
 
   const cd = cdCases[state.selectedIndex];
-  if (cd) {
-    cd.targetLidAngle = 0;
-  }
+  if (cd) cd.targetLidAngle = 0;
 
   state.mode = 'browse';
   state.isLidOpen = false;
   state.selectedIndex = -1;
 
   inspectDock.classList.add('hidden');
-  inspectHeader.classList.add('hidden');
   btnSidePrev.classList.add('hidden');
   btnSideNext.classList.add('hidden');
-  playerBar.classList.add('hidden');
-  browseTopbar.classList.remove('hidden');
   layoutDock.classList.remove('hidden');
   updateLidButtonUI();
 }
@@ -482,9 +407,7 @@ function setLidOpen(open) {
     cd.targetLidAngle = -Math.PI;
     audioEngine.playCaseClick(true);
     audioEngine.playAlbum(cd.album);
-    trackNameEl.textContent = audioEngine.getTrackDisplayName(cd.album);
-    playerBar.classList.remove('hidden');
-    listeningStage.setMoodAccent(cd.album.accent, 1.45);
+    listeningStage.setMoodAccent(cd.album.accent, 1.4);
 
     if (Math.abs(state.targetInspectRotY) > Math.PI * 0.5) {
       state.targetInspectRotY = 0;
@@ -496,7 +419,6 @@ function setLidOpen(open) {
     cd.targetLidAngle = 0;
     audioEngine.playCaseClick(false);
     audioEngine.stopSmooth(0.55);
-    playerBar.classList.add('hidden');
     listeningStage.setMoodAccent(cd.album.accent, 1.0);
   }
 
@@ -505,17 +427,21 @@ function setLidOpen(open) {
 }
 
 // =========================================================
-// 5. ONE-CLICK 2026 AUTO RECAP TOUR (JAN -> DEC FINALE)
+// 5. AUTO RECAP TOUR (JAN -> DEC FINALE)
 // =========================================================
-function stopRecapTour(showToast = false) {
+function updateTourIcon() {
+  btnTour.classList.toggle('active', state.isTourRunning);
+  tourIconPlay.classList.toggle('hidden', state.isTourRunning);
+  tourIconStop.classList.toggle('hidden', !state.isTourRunning);
+  tourBadge.classList.toggle('hidden', !state.isTourRunning);
+}
+
+function stopRecapTour() {
   if (!state.isTourRunning) return;
   state.isTourRunning = false;
   clearTimeout(state.tourTimer);
   state.tourTimer = null;
-  btnTourStop.classList.add('hidden');
-  if (showToast) {
-    showHint('已退出年度巡演，可自由翻阅', 2400);
-  }
+  updateTourIcon();
 }
 
 function scheduleNextTourMonth() {
@@ -527,16 +453,14 @@ function scheduleNextTourMonth() {
 
     if (state.selectedIndex < cdCases.length - 1) {
       switchInspectAlbum(1, true);
-      btnTourStop.textContent = `■ 停止巡演 (${pad2(state.selectedIndex + 1)} / 12)`;
+      tourBadgeText.textContent = `${pad2(state.selectedIndex + 1)} / 12`;
       scheduleNextTourMonth();
     } else {
-      // Finale: close Dec, glide out into 12-month Wave panoramic showcase!
       state.isTourRunning = false;
-      btnTourStop.classList.add('hidden');
+      updateTourIcon();
       setLayout('wave');
       state.targetScrollOffset = 5.5;
       exitInspectMode();
-      showHint('✨ 2026 年度 12 月音乐巡演放映完毕', 4800);
     }
   }, 5600);
 }
@@ -544,15 +468,14 @@ function scheduleNextTourMonth() {
 function startRecapTour() {
   closeEditorDrawer();
   state.isTourRunning = true;
-  btnTourStop.classList.remove('hidden');
-  btnTourStop.textContent = '■ 停止巡演 (01 / 12)';
+  tourBadgeText.textContent = '01 / 12';
+  updateTourIcon();
   enterInspectMode(0, true);
-  showHint('▶ 正在放映 2026 年度音乐巡演（1月 → 12月）', 3600);
   scheduleNextTourMonth();
 }
 
 // =========================================================
-// 6. LIVE 12-MONTH CUSTOMIZATION DRAWER + JSON EXPORT/IMPORT
+// 6. LIVE 12-MONTH CUSTOMIZATION DRAWER
 // =========================================================
 const drawerMonthButtons = albums.map((album, idx) => {
   const btn = document.createElement('button');
@@ -580,8 +503,7 @@ function loadMonthIntoEditor(idx, focusIn3D = true) {
     if (state.mode !== 'inspect') {
       enterInspectMode(idx, true);
     } else if (state.selectedIndex !== idx) {
-      const delta = idx - state.selectedIndex;
-      switchInspectAlbum(delta, true);
+      switchInspectAlbum(idx - state.selectedIndex, true);
     } else if (!state.isLidOpen) {
       setLidOpen(true);
     }
@@ -589,7 +511,7 @@ function loadMonthIntoEditor(idx, focusIn3D = true) {
 }
 
 function openEditorDrawer() {
-  stopRecapTour(false);
+  stopRecapTour();
   state.isEditorOpen = true;
   editorDrawer.classList.remove('hidden');
   const startIdx =
@@ -620,11 +542,6 @@ function applyEditorFieldChange() {
 
   saveAlbumsToStorage();
 
-  if (state.selectedIndex === idx) {
-    updateInspectMetadata(idx);
-  }
-
-  // Debounce heavy 1024px canvas regeneration cleanly (120ms) for zero typing lag
   clearTimeout(liveRefreshTimer);
   liveRefreshTimer = setTimeout(() => {
     cd.refreshMetadataTextures();
@@ -661,7 +578,6 @@ btnExportJson.addEventListener('click', () => {
   aEl.download = '2026-annual-cd-recap.json';
   aEl.click();
   URL.revokeObjectURL(url);
-  showHint('已导出 2026 年度歌单配置 JSON', 3000);
 });
 
 inputImportJson.addEventListener('change', (e) => {
@@ -671,7 +587,7 @@ inputImportJson.addEventListener('change', (e) => {
   reader.onload = (ev) => {
     try {
       const parsed = JSON.parse(ev.target.result);
-      if (!Array.isArray(parsed)) throw new Error('Invalid format');
+      if (!Array.isArray(parsed)) return;
       parsed.forEach((item, idx) => {
         if (!albums[idx] || !item) return;
         ['title', 'artist', 'moodTag', 'playCount', 'peakHour', 'memoryQuote', 'chorusStartSec'].forEach(
@@ -683,10 +599,8 @@ inputImportJson.addEventListener('change', (e) => {
       });
       saveAlbumsToStorage();
       loadMonthIntoEditor(state.editorMonthIndex, false);
-      if (state.selectedIndex >= 0) updateInspectMetadata(state.selectedIndex);
-      showHint('已成功导入 12 个月年度歌单配置！', 3200);
     } catch {
-      showHint('JSON 格式无法识别，请检查配置文件', 3200);
+      // ignore invalid json
     }
   };
   reader.readAsText(file);
@@ -704,17 +618,17 @@ btnResetData.addEventListener('click', () => {
     cdCases[idx].refreshMetadataTextures();
   });
   loadMonthIntoEditor(state.editorMonthIndex, false);
-  if (state.selectedIndex >= 0) updateInspectMetadata(state.selectedIndex);
-  showHint('已恢复默认 2026 年度演示数据', 2800);
 });
 
 // =========================================================
-// 7. DOM, KEYBOARD & POINTER EVENT WIRING
+// 7. DOM, KEYBOARD & POINTER WIRING
 // =========================================================
-btnTour.addEventListener('click', () => startRecapTour());
-btnTourStop.addEventListener('click', () => stopRecapTour(true));
+btnTour.addEventListener('click', () => {
+  if (state.isTourRunning) stopRecapTour();
+  else startRecapTour();
+});
 
-document.querySelectorAll('.theme-btn').forEach((btn) => {
+document.querySelectorAll('.swatch-dot').forEach((btn) => {
   btn.addEventListener('click', () => applyStudioTheme(btn.dataset.studio));
 });
 
@@ -727,37 +641,36 @@ btnBack.addEventListener('click', () => {
   exitInspectMode();
 });
 btnToggleLid.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   setLidOpen(!state.isLidOpen);
 });
-
 btnSidePrev.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   switchInspectAlbum(-1);
 });
 btnSideNext.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   switchInspectAlbum(1);
 });
 btnPrevTrack.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   switchInspectAlbum(-1);
 });
 btnNextTrack.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   switchInspectAlbum(1);
 });
 
 btnFlip.addEventListener('click', () => {
   if (state.mode !== 'inspect') return;
-  stopRecapTour(false);
+  stopRecapTour();
   const isShowingBack = Math.abs(Math.sin(state.targetInspectRotY * 0.5)) > 0.7;
   state.targetInspectRotY = isShowingBack ? 0 : Math.PI;
   state.targetInspectRotX = isShowingBack ? 0.04 : 0.14;
 });
 
 btnPlayPause.addEventListener('click', () => {
-  stopRecapTour(false);
+  stopRecapTour();
   audioEngine.togglePlayPause();
   updatePlayPauseIcons();
 });
@@ -775,15 +688,13 @@ function handleAudioFile(file, explicitIndex = null) {
     enterInspectMode(targetIdx);
   }
   const cd = cdCases[targetIdx];
-  const trackLabel = audioEngine.setCustomAudioFile(cd.album.id, file);
-  trackNameEl.textContent = trackLabel;
+  audioEngine.setCustomAudioFile(cd.album.id, file);
   if (!state.isLidOpen) {
     setLidOpen(true);
   } else {
     audioEngine.playAlbum(cd.album);
     updatePlayPauseIcons();
   }
-  showHint(`已为 ${cd.album.monthZh} 装入曲目：${trackLabel}`, 3200);
 }
 
 function handleCoverFile(file, explicitIndex = null) {
@@ -796,25 +707,12 @@ function handleCoverFile(file, explicitIndex = null) {
   const reader = new FileReader();
   reader.onload = (ev) => {
     const img = new Image();
-    img.onload = () => {
-      cd.setCustomCoverImage(img);
-      showHint(`已更新 ${cd.album.monthZh}《${cd.album.title}》盘面图案`, 2800);
-    };
+    img.onload = () => cd.setCustomCoverImage(img);
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
 }
 
-inputAudio.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (file) handleAudioFile(file);
-  e.target.value = '';
-});
-inputCover.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (file) handleCoverFile(file);
-  e.target.value = '';
-});
 drawerInputAudio.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   if (file) handleAudioFile(file, state.editorMonthIndex);
@@ -871,10 +769,7 @@ function getHitCaseIndex(clientX, clientY) {
 
   const hitBoxes = cdCases.map((c) => c.hitBox);
   const hits = raycaster.intersectObjects(hitBoxes, false);
-  if (hits.length > 0) {
-    return hits[0].object.userData.caseIndex;
-  }
-  return -1;
+  return hits.length > 0 ? hits[0].object.userData.caseIndex : -1;
 }
 
 const domEl = renderer.domElement;
@@ -887,22 +782,18 @@ domEl.addEventListener('pointerdown', (e) => {
   state.lastX = e.clientX;
   state.lastY = e.clientY;
   container.classList.add('grabbing');
-
-  if (!state.hasInteracted) {
-    state.hasInteracted = true;
-    setTimeout(() => hintToast.classList.add('fade'), 1800);
-  }
 });
 
 window.addEventListener('pointermove', (e) => {
   if (state.isPointerDown) {
     const dx = e.clientX - state.lastX;
     const dy = e.clientY - state.lastY;
-    const totalDist = Math.hypot(e.clientX - state.downX, e.clientY - state.downY);
-    if (totalDist > 6) state.pointerMoved = true;
+    if (Math.hypot(e.clientX - state.downX, e.clientY - state.downY) > 6) {
+      state.pointerMoved = true;
+    }
 
     if (state.mode === 'inspect') {
-      if (state.pointerMoved && state.isTourRunning) stopRecapTour(false);
+      if (state.pointerMoved && state.isTourRunning) stopRecapTour();
       state.targetInspectRotY += dx * 0.0085;
       state.targetInspectRotX = Math.max(
         -Math.PI * 0.42,
@@ -938,12 +829,10 @@ window.addEventListener('pointerup', (e) => {
   if (!state.pointerMoved) {
     const hitIdx = getHitCaseIndex(e.clientX, e.clientY);
     if (state.mode === 'browse') {
-      if (hitIdx >= 0) {
-        enterInspectMode(hitIdx);
-      }
+      if (hitIdx >= 0) enterInspectMode(hitIdx);
     } else if (state.mode === 'inspect') {
       if (hitIdx === state.selectedIndex) {
-        stopRecapTour(false);
+        stopRecapTour();
         setLidOpen(!state.isLidOpen);
       }
     }
@@ -953,8 +842,7 @@ window.addEventListener('pointerup', (e) => {
 window.addEventListener(
   'wheel',
   (e) => {
-    if (state.isEditorOpen) return;
-    if (state.mode !== 'browse') return;
+    if (state.isEditorOpen || state.mode !== 'browse') return;
     e.preventDefault();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     state.targetScrollOffset = Math.max(
@@ -966,7 +854,6 @@ window.addEventListener(
 );
 
 window.addEventListener('keydown', (e) => {
-  // Never hijack typing inside the customization drawer inputs
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
     if (e.code === 'Escape') closeEditorDrawer();
@@ -979,15 +866,15 @@ window.addEventListener('keydown', (e) => {
       else exitInspectMode();
     } else if (e.code === 'Space') {
       e.preventDefault();
-      stopRecapTour(false);
+      stopRecapTour();
       setLidOpen(!state.isLidOpen);
     } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
       e.preventDefault();
-      stopRecapTour(false);
+      stopRecapTour();
       switchInspectAlbum(1);
     } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
       e.preventDefault();
-      stopRecapTour(false);
+      stopRecapTour();
       switchInspectAlbum(-1);
     }
   } else {
@@ -1019,7 +906,6 @@ window.addEventListener('resize', () => {
 // =========================================================
 const clock = new THREE.Clock();
 const tempTargetCamPos = new THREE.Vector3();
-let lastActiveMonthIdx = -1;
 
 function damp(current, target, lambda, dt) {
   return THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
@@ -1042,19 +928,14 @@ function animate() {
         ? state.hoveredIndex
         : Math.max(0, Math.min(cdCases.length - 1, Math.round(state.scrollOffset)));
     listeningStage.setMoodAccent(cdCases[focusIdx].album.accent, 0.92);
-    if (focusIdx !== lastActiveMonthIdx) {
-      lastActiveMonthIdx = focusIdx;
-      syncMonthStripActive(focusIdx);
-    }
   }
   listeningStage.update(dt);
 
-  // Camera framing with aspect-ratio & editor-drawer awareness
   const narrowBoost = Math.max(1.0, 1.32 / Math.max(0.55, camera.aspect));
-  const editorOffsetX = state.isEditorOpen && window.innerWidth > 900 ? 0.52 : 0;
+  const editorOffsetX = state.isEditorOpen && window.innerWidth > 900 ? 0.56 : 0;
 
   if (state.mode === 'inspect') {
-    const openZoom = state.isLidOpen ? 4.95 * narrowBoost : 3.7 * Math.min(narrowBoost, 1.25);
+    const openZoom = state.isLidOpen ? 4.85 * narrowBoost : 3.65 * Math.min(narrowBoost, 1.25);
     tempTargetCamPos.set(editorOffsetX, 0.16, openZoom);
   } else if (state.layout === 'arc') {
     tempTargetCamPos.set(editorOffsetX, 0.24, 5.2 * Math.min(narrowBoost, 1.2));
@@ -1069,9 +950,8 @@ function animate() {
   camera.position.x = damp(camera.position.x, tempTargetCamPos.x, 5.5, dt);
   camera.position.y = damp(camera.position.y, tempTargetCamPos.y, 5.5, dt);
   camera.position.z = damp(camera.position.z, tempTargetCamPos.z, 5.5, dt);
-  camera.lookAt(editorOffsetX * 0.75, 0.04, 0);
+  camera.lookAt(editorOffsetX * 0.78, 0.04, 0);
 
-  // Update all 12 CD Jewel Cases
   cdCases.forEach((cd, idx) => {
     const targetHover = state.mode === 'browse' && state.hoveredIndex === idx ? 1 : 0;
     cd.hoverAmount = damp(cd.hoverAmount, targetHover, 10.0, dt);
@@ -1080,8 +960,6 @@ function animate() {
     cd.lidPivot.rotation.y = cd.lidAngle;
 
     const openFraction = Math.abs(cd.lidAngle) / Math.PI;
-
-    // Smoothly materialize the Monthly Memory Booklet Card inside the left lid as it opens!
     cd.bookletMat.opacity = THREE.MathUtils.smoothstep(openFraction, 0.32, 0.92) * 0.98;
 
     const shouldSpin =
@@ -1101,14 +979,13 @@ function animate() {
     cd.iridescentMat.uniforms.uSpinAngle.value = cd.spinAngle;
     cd.iridescentMat.uniforms.uAudioPulse.value = shouldSpin ? audioPulse : 0;
 
-    // Keep double-wide opened case optically centered in local space across all 360°!
     cd.bodyGroup.position.x = 0.62 * openFraction;
 
     if (state.mode === 'inspect') {
       if (idx === state.selectedIndex) {
         cd.targetPos.set(0, 0.06, 0.45);
         cd.targetRot.set(state.inspectRotX, state.inspectRotY, 0, 'YXZ');
-        cd.targetScale = 1.22 - openFraction * 0.16;
+        cd.targetScale = 1.24 - openFraction * 0.16;
         cd.root.visible = true;
       } else {
         const dir = idx < state.selectedIndex ? -1 : 1;
@@ -1151,9 +1028,8 @@ function animate() {
   });
 
   if (state.mode === 'inspect' && state.isLidOpen) {
-    const { current, duration, fraction } = audioEngine.getProgress();
+    const { fraction } = audioEngine.getProgress();
     progressFill.style.width = `${(fraction * 100).toFixed(2)}%`;
-    trackTimeEl.textContent = `${formatTime(current)} / ${formatTime(duration)}`;
   }
 
   renderer.render(scene, camera);

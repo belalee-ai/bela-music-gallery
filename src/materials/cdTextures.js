@@ -874,8 +874,9 @@ function wrapEditorialText(ctx, text, maxWidth) {
 }
 
 /**
- * Generates the vintage printed Monthly Memory Booklet Card tucked inside
- * the left jewel-case lid (visible smoothly when the case opens 180°!)
+ * Generates a Kinfolk / Japanese editorial-style minimalist Monthly Memory Card
+ * tucked inside the left jewel-case lid: generous negative space (60%+),
+ * thin refined numeral, one poetic quote, and one quiet footer line.
  */
 export function createBookletCardTexture(album) {
   const size = 1024;
@@ -887,152 +888,82 @@ export function createBookletCardTexture(album) {
 
   // Warm archival cotton paper base
   const paperGrad = ctx.createLinearGradient(0, 0, size, size);
-  paperGrad.addColorStop(0, '#f7f3eb');
-  paperGrad.addColorStop(0.55, '#f2ece0');
-  paperGrad.addColorStop(1, '#e9e0d0');
+  paperGrad.addColorStop(0, '#faf7f1');
+  paperGrad.addColorStop(0.6, '#f4efe5');
+  paperGrad.addColorStop(1, '#ece4d6');
   ctx.fillStyle = paperGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Delicate paper fiber noise
-  for (let i = 0; i < 4200; i++) {
+  // Ultra-subtle tactile cotton paper grain
+  for (let i = 0; i < 3600; i++) {
     const v = rand() > 0.5 ? 255 : 40;
-    ctx.fillStyle = `rgba(${v},${v - 5},${v - 12},${rand() * 0.04})`;
-    ctx.fillRect(rand() * size, rand() * size, 1.8, 1.8);
+    ctx.fillStyle = `rgba(${v},${v - 4},${v - 10},${rand() * 0.032})`;
+    ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
   }
 
-  // Soft accent corner wash
-  const glow = ctx.createRadialGradient(size * 0.88, size * 0.14, 20, size * 0.88, size * 0.14, 380);
-  glow.addColorStop(0, `${album.accent}33`);
-  glow.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle double editorial hairline frame
-  ctx.strokeStyle = 'rgba(34, 30, 26, 0.14)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(48, 48, size - 96, size - 96);
-
-  // Top color accent bar
+  // Whisper-thin top accent thread (3px editorial accent, not a loud banner)
   ctx.fillStyle = album.accent;
-  ctx.fillRect(48, 48, size - 96, 10);
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(96, 92, 54, 5);
+  ctx.globalAlpha = 1;
 
-  // Top-left huge month index + label
-  ctx.fillStyle = '#1c1a18';
-  ctx.font = '800 116px "Helvetica Neue", Arial, sans-serif';
+  // Top-left: Refined light-weight editorial month numeral + tiny uppercase month
+  ctx.fillStyle = '#1d1b19';
+  ctx.font = '300 132px "Helvetica Neue", "Inter", Arial, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(album.monthNum || '01', 86, 86);
+  ctx.fillText(album.monthNum || '01', 90, 114);
 
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.45)';
-  ctx.font = '700 28px "SF Mono", Menlo, monospace';
-  ctx.fillText(`${album.monthShort || 'JAN'} · ${album.year}`, 232, 104);
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.42)';
+  ctx.font = '500 22px "SF Mono", Menlo, monospace';
+  ctx.fillText(`${album.monthShort || 'JAN'}  ${album.year}`, 96, 256);
 
-  ctx.fillStyle = '#1c1a18';
-  ctx.font = '600 32px "PingFang SC", "Hiragino Sans GB", sans-serif';
-  ctx.fillText(`${album.monthZh || '一月'} · ${album.season || '冬'}季收藏`, 232, 146);
+  // Top-right: Quiet Chinese month + single keyword (no boxed pill clutter)
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.45)';
+  ctx.font = '400 24px "PingFang SC", sans-serif';
+  ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134);
 
-  // Top-right mood tag pill
-  if (album.moodTag) {
-    const tagText = `# ${album.moodTag}`;
-    ctx.font = '600 24px "PingFang SC", sans-serif';
-    const tw = ctx.measureText(tagText).width + 44;
-    const tx = size - 86 - tw;
-    ctx.fillStyle = `${album.accent}22`;
-    ctx.beginPath();
-    ctx.roundRect(tx, 106, tw, 48, 24);
-    ctx.fill();
-    ctx.strokeStyle = `${album.accent}88`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#241f1c';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tagText, tx + tw / 2, 131);
-  }
-
-  // Divider line
-  ctx.strokeStyle = 'rgba(28, 26, 24, 0.14)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(86, 232);
-  ctx.lineTo(size - 86, 232);
-  ctx.stroke();
-
-  // Track & Artist block
+  // Centerpiece with generous breathing air: Poetic memory quote in crisp Songti serif
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.46)';
-  ctx.font = '600 20px "SF Mono", monospace';
-  ctx.fillText('MONTHLY ANTHEM / 当月单曲', 86, 266);
-
-  ctx.fillStyle = '#161412';
-  ctx.font = '700 44px "Helvetica Neue", "PingFang SC", sans-serif';
-  ctx.fillText(album.title, 86, 304);
-
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.62)';
-  ctx.font = '500 28px "Helvetica Neue", "PingFang SC", sans-serif';
-  ctx.fillText(album.artist, 86, 364);
-
-  // Centerpiece: Memory Quote in refined editorial Chinese serif
-  ctx.fillStyle = album.accent;
-  ctx.fillRect(86, 456, 6, 188);
-
-  ctx.fillStyle = '#231f1c';
-  ctx.font = '500 42px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
-  const quoteLines = wrapEditorialText(ctx, album.memoryQuote || '“把这一刻的旋律留进唱片盒里。”', size - 210);
+  ctx.fillStyle = '#221f1c';
+  ctx.font = '400 44px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
+  const quoteLines = wrapEditorialText(
+    ctx,
+    album.memoryQuote || '“把这一刻的旋律留进唱片盒里。”',
+    size - 196
+  );
+  const startY = quoteLines.length <= 2 ? 468 : 436;
   quoteLines.slice(0, 4).forEach((line, i) => {
-    ctx.fillText(line, 118, 456 + i * 62);
+    ctx.fillText(line, 96, startY + i * 72);
   });
 
-  // Bottom Stats Card Strip
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.045)';
+  // Subtle single hairline above footer
+  ctx.strokeStyle = 'rgba(29, 27, 25, 0.12)';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(86, 730, size - 172, 126, 16);
-  ctx.fill();
-
-  // Left stat: Play Count
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.48)';
-  ctx.font = '600 20px "PingFang SC", sans-serif';
-  ctx.fillText('单曲循环', 120, 756);
-
-  ctx.fillStyle = '#181614';
-  ctx.font = '800 44px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText(`${album.playCount || 48}`, 120, 790);
-  const countW = ctx.measureText(`${album.playCount || 48}`).width;
-  ctx.font = '500 22px "PingFang SC", sans-serif';
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.6)';
-  ctx.fillText(' 遍', 122 + countW, 810);
-
-  // Vertical divider inside stats strip
-  ctx.strokeStyle = 'rgba(28, 26, 24, 0.12)';
-  ctx.beginPath();
-  ctx.moveTo(size * 0.48, 754);
-  ctx.lineTo(size * 0.48, 834);
+  ctx.moveTo(96, size - 168);
+  ctx.lineTo(size - 96, size - 168);
   ctx.stroke();
 
-  // Right stat: Peak Listening Hour
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.48)';
-  ctx.font = '600 20px "PingFang SC", sans-serif';
-  ctx.fillText('最常听的时刻', size * 0.53, 756);
+  // Footer left: Clean single-line Title & Artist
+  ctx.fillStyle = '#1b1917';
+  ctx.font = '600 28px "Helvetica Neue", "PingFang SC", sans-serif';
+  ctx.fillText(album.title, 96, size - 138);
 
-  ctx.fillStyle = '#181614';
-  ctx.font = '700 34px "PingFang SC", "SF Mono", sans-serif';
-  ctx.fillText(album.peakHour || '深夜 01:00', size * 0.53, 796);
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.5)';
+  ctx.font = '400 22px "Helvetica Neue", "PingFang SC", sans-serif';
+  ctx.fillText(album.artist, 96, size - 98);
 
-  // Bottom footer barcode + archive label
-  ctx.fillStyle = 'rgba(28, 26, 24, 0.4)';
-  ctx.font = '600 18px "SF Mono", monospace';
-  ctx.fillText(`2026 ANNUAL MUSIC ARCHIVE · SIDE A`, 86, 904);
+  // Footer right: Quiet minimal play count & peak hour
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.55)';
+  ctx.font = '500 22px "SF Mono", "PingFang SC", monospace';
+  ctx.fillText(`${album.playCount || 48}×`, size - 96, size - 134);
 
-  // Decorative mini barcode on bottom-right
-  let bx = size - 255;
-  for (let b = 0; b < 26; b++) {
-    const bw = b % 3 === 0 ? 4 : 2;
-    ctx.fillStyle = 'rgba(28, 26, 24, 0.45)';
-    ctx.fillRect(bx, 894, bw, 34);
-    bx += bw + (b % 2 === 0 ? 3 : 4);
-  }
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.38)';
+  ctx.font = '400 20px "PingFang SC", sans-serif';
+  ctx.fillText(album.peakHour || '深夜', size - 96, size - 98);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
