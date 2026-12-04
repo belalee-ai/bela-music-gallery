@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+
+# Local reference videos (large media, keep out of git)
+references/
+*.mp4
+*.MP4
+*.mov
+*.MOV
