@@ -428,11 +428,10 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   }
 
   const isLight = STUDIO_THEMES[state.studioTheme]?.isLight ?? true;
-  listeningStage.setMoodAccent(cd.album.accent, state.isTourRunning ? 1.55 : 1.05);
   listeningStage.setWatermarkMonth(
     cd.album,
-    state.isTourRunning ? (isLight ? 0.145 : 0.125) : (isLight ? 0.105 : 0.09),
-    0.76,
+    state.isTourRunning ? (isLight ? 0.088 : 0.08) : isLight ? 0.062 : 0.058,
+    0.8,
     true
   );
 
@@ -482,11 +481,10 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
   state.targetInspectRotY = shouldStayOpen ? 0 : -0.06;
 
   const isLight = STUDIO_THEMES[state.studioTheme]?.isLight ?? true;
-  listeningStage.setMoodAccent(newCd.album.accent, shouldStayOpen ? 1.55 : 1.05);
   listeningStage.setWatermarkMonth(
     newCd.album,
-    state.isTourRunning ? (isLight ? 0.145 : 0.125) : (isLight ? 0.105 : 0.09),
-    0.76,
+    state.isTourRunning ? (isLight ? 0.088 : 0.08) : isLight ? 0.062 : 0.058,
+    0.8,
     true
   );
 
@@ -1132,28 +1130,15 @@ function animate() {
     listeningStage.setWatermarkMonth(cdCases[rushIdx].album, 0.0, 0.72, false);
     listeningStage.setHeroContactShadow(0, 0.45, 1.0, 0.0);
   } else if (state.mode === 'browse') {
-    const focusIdx =
-      state.layout === 'trail'
-        ? state.trailHeadIndex
-        : state.hoveredIndex >= 0
-        ? state.hoveredIndex
-        : Math.max(0, Math.min(cdCases.length - 1, Math.round(state.scrollOffset)));
-    const focusedAlbum = cdCases[focusIdx].album;
-    listeningStage.setMoodAccent(focusedAlbum.accent, state.layout === 'trail' ? 1.08 : 0.92);
-    listeningStage.setWatermarkMonth(
-      focusedAlbum,
-      state.layout === 'trail' ? (isLight ? 0.068 : 0.055) : isLight ? 0.042 : 0.036,
-      0.68,
-      false
-    );
+    // Keep back plaster wall 100% pure & uncluttered in browse mode (zero floating vector watermark)
+    listeningStage.setWatermarkMonth(null, 0.0, 0.78, false);
     listeningStage.setHeroContactShadow(0, 0.45, 1.0, 0.0);
-    // Gently drift backLight back to base theme tone in browse mode
     backLight.color.lerp(baseBackLightColor, 1 - Math.exp(-3.0 * dt));
   } else if (state.mode === 'inspect' && state.selectedIndex >= 0) {
     const heroCd = cdCases[state.selectedIndex];
     const heroOpen = Math.abs(heroCd.lidAngle) / Math.PI;
-    // Softly tint gallery backlight with the active month's seasonal hue
-    moodLightTarget.copy(baseBackLightColor).lerp(new THREE.Color(heroCd.album.accent), isLight ? 0.24 : 0.42);
+    // Subtle natural bounce-light tint rather than loud neon tint
+    moodLightTarget.copy(baseBackLightColor).lerp(new THREE.Color(heroCd.album.accent), isLight ? 0.12 : 0.22);
     backLight.color.lerp(moodLightTarget, 1 - Math.exp(-3.2 * dt));
     // Anchor hero contact shadow cleanly beneath the case (widens naturally as lid swings 180°)
     listeningStage.setHeroContactShadow(

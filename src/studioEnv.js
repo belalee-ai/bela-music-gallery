@@ -5,145 +5,91 @@ export const STUDIO_THEMES = {
     id: 'warm-oak',
     label: '暖光唱片桌',
     isLight: true,
-    bgColor: '#e9e2d6',
-    fogColor: '#e6ded0',
-    wallGlowAlpha: 0.24,
-    keyLightColor: '#fff7eb',
-    keyLightIntensity: 2.35,
-    rimLightColor: '#d9e6ff',
-    rimLightIntensity: 1.25,
-    fillLightColor: '#ffe7cc',
-    fillLightIntensity: 1.1,
-    ambientColor: '#d6cfc4',
-    ambientIntensity: 0.95,
-    exposure: 1.06,
+    bgColor: '#d9ccb8',
+    fogColor: '#d8cbb7',
+    keyLightColor: '#fff5e4',
+    keyLightIntensity: 2.15,
+    rimLightColor: '#e8eef7',
+    rimLightIntensity: 1.05,
+    fillLightColor: '#f7e4ca',
+    fillLightIntensity: 0.92,
+    ambientColor: '#d9cfc0',
+    ambientIntensity: 0.92,
+    exposure: 1.02,
     tableStyle: 'oak',
-    shadowOpacity: 0.16,
+    wallTint: '#ffffff',
+    tableTint: '#f5efe6',
+    tableRoughness: 0.86,
+    tableBumpScale: 0.008,
+    shadowOpacity: 0.14,
   },
   'gallery-mist': {
     id: 'gallery-mist',
     label: '银灰展厅',
     isLight: true,
-    bgColor: '#dfe4eb',
-    fogColor: '#dbe0e8',
-    wallGlowAlpha: 0.22,
-    keyLightColor: '#ffffff',
-    keyLightIntensity: 2.4,
-    rimLightColor: '#c8dcff',
-    rimLightIntensity: 1.5,
-    fillLightColor: '#eef3ff',
-    fillLightIntensity: 1.05,
-    ambientColor: '#cfd6e2',
-    ambientIntensity: 0.92,
-    exposure: 1.05,
+    bgColor: '#c9cfd6',
+    fogColor: '#c9cfd6',
+    keyLightColor: '#fcfdff',
+    keyLightIntensity: 2.2,
+    rimLightColor: '#d6e3f5',
+    rimLightIntensity: 1.3,
+    fillLightColor: '#edf1f7',
+    fillLightIntensity: 0.95,
+    ambientColor: '#cfd5dd',
+    ambientIntensity: 0.9,
+    exposure: 1.02,
     tableStyle: 'stone',
-    shadowOpacity: 0.15,
+    wallTint: '#ffffff',
+    tableTint: '#eef0f2',
+    tableRoughness: 0.88,
+    tableBumpScale: 0.01,
+    shadowOpacity: 0.14,
   },
   'midnight-bar': {
     id: 'midnight-bar',
     label: '深夜黑胶房',
     isLight: false,
-    bgColor: '#13161e',
-    fogColor: '#11141c',
-    wallGlowAlpha: 0.34,
-    keyLightColor: '#fff2de',
-    keyLightIntensity: 2.15,
-    rimLightColor: '#8eb4ff',
-    rimLightIntensity: 1.55,
-    fillLightColor: '#ffb97a',
-    fillLightIntensity: 0.9,
-    ambientColor: '#4c566e',
-    ambientIntensity: 0.62,
-    exposure: 1.14,
+    bgColor: '#121110',
+    fogColor: '#121110',
+    keyLightColor: '#ffe9cb',
+    keyLightIntensity: 2.1,
+    rimLightColor: '#9eb8df',
+    rimLightIntensity: 1.35,
+    fillLightColor: '#e3a66f',
+    fillLightIntensity: 0.85,
+    ambientColor: '#4a433d',
+    ambientIntensity: 0.6,
+    exposure: 1.08,
     tableStyle: 'walnut',
-    shadowOpacity: 0.42,
+    wallTint: '#ffffff',
+    tableTint: '#d6cec6',
+    tableRoughness: 0.72,
+    tableBumpScale: 0.011,
+    shadowOpacity: 0.36,
   },
 };
 
-function seededRand(seed) {
-  let s = seed % 2147483647;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
-/**
- * Generates procedural tactile tabletop surface textures (Warm Oak / Matte Stone / Smoked Walnut)
- */
-function createTableSurfaceTexture(style) {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const rand = seededRand(style === 'oak' ? 1042 : style === 'stone' ? 2088 : 3099);
-
-  if (style === 'oak') {
-    // Warm sunlit Japanese natural oak tabletop
-    const grad = ctx.createLinearGradient(0, 0, size, 0);
-    grad.addColorStop(0, '#d8c5aa');
-    grad.addColorStop(0.5, '#dfcfb7');
-    grad.addColorStop(1, '#d3be9f');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-
-    // Subtle organic wood grain fibers
-    for (let i = 0; i < 420; i++) {
-      const y = rand() * size;
-      const h = 1 + rand() * 3.2;
-      ctx.fillStyle =
-        rand() > 0.45
-          ? `rgba(148, 114, 76, ${0.03 + rand() * 0.065})`
-          : `rgba(255, 246, 232, ${0.03 + rand() * 0.05})`;
-      ctx.fillRect(0, y, size, h);
-    }
-
-    // Subtle plank seams
-    ctx.fillStyle = 'rgba(120, 90, 58, 0.09)';
-    ctx.fillRect(0, size * 0.33, size, 2);
-    ctx.fillRect(0, size * 0.67, size, 2);
-  } else if (style === 'stone') {
-    // Matte architectural gallery terrazzo / brushed concrete
-    ctx.fillStyle = '#d4dae3';
-    ctx.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 6500; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const r = 0.6 + rand() * 2.2;
-      const v = rand() > 0.5 ? 245 : 165;
-      ctx.fillStyle = `rgba(${v},${v + 2},${v + 6},${0.035 + rand() * 0.05})`;
-      ctx.fillRect(x, y, r, r);
-    }
-  } else {
-    // Deep smoked walnut listening-bar counter
-    ctx.fillStyle = '#1b1817';
-    ctx.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 380; i++) {
-      const y = rand() * size;
-      const h = 1 + rand() * 3.5;
-      ctx.fillStyle =
-        rand() > 0.5
-          ? `rgba(88, 62, 44, ${0.06 + rand() * 0.09})`
-          : `rgba(8, 7, 7, ${0.08 + rand() * 0.12})`;
-      ctx.fillRect(0, y, size, h);
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
+function loadPhotoTexture(path, isTiling = false, repeatX = 1, repeatY = 1) {
+  const loader = new THREE.TextureLoader();
+  const base = import.meta.env.BASE_URL || './';
+  const url = `${base}textures/${path}`;
+  const tex = loader.load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  if (isTiling) {
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  } else {
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+  }
   return tex;
 }
 
 /**
- * Generates an environment map tailored to either a bright sunlit/gallery studio
- * or a warm midnight listening bar so clear plastic bevels always gleam naturally.
+ * Generates an environment map tailored to each physical listening room
+ * so clear polycarbonate bevels catch authentic window light & negative fill.
  */
 export function createStudioEnvironment(renderer, themeId = 'warm-oak') {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -152,7 +98,7 @@ export function createStudioEnvironment(renderer, themeId = 'warm-oak') {
   const isLight = STUDIO_THEMES[themeId]?.isLight ?? true;
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(
-    themeId === 'warm-oak' ? '#bfb5a6' : themeId === 'gallery-mist' ? '#b8c0cc' : '#080b12'
+    themeId === 'warm-oak' ? '#bfb3a1' : themeId === 'gallery-mist' ? '#b5bcc5' : '#0b0a09'
   );
 
   const addSoftbox = (color, intensity, w, h, pos, lookAt = [0, 0, 0]) => {
@@ -167,24 +113,23 @@ export function createStudioEnvironment(renderer, themeId = 'warm-oak') {
   };
 
   if (isLight) {
-    // Bright natural window softboxes + dark architectural negative-fill strips
-    // (Negative fill is a real studio photography trick that gives clear acrylic dark crisp edges!)
-    addSoftbox('#ffffff', 3.4, 12, 3.2, [0, 8.0, 4.5]);
-    addSoftbox('#fff6e8', 2.8, 3.2, 10, [-8.5, 2.0, 4.2]);
-    addSoftbox('#eef5ff', 2.5, 3.2, 10, [8.5, 2.0, 4.2]);
-    addSoftbox('#ffffff', 2.6, 10, 3.0, [0, 5.5, -7.5]);
+    // Natural architectural window softboxes + dark negative-fill flags for crisp acrylic edges
+    addSoftbox('#fffaf0', 3.2, 11, 3.2, [2.0, 8.0, 4.5]);
+    addSoftbox('#fff3e0', 2.6, 3.4, 10, [-8.5, 2.0, 4.2]);
+    addSoftbox('#f0f5ff', 2.4, 3.4, 10, [8.5, 2.0, 4.2]);
+    addSoftbox('#ffffff', 2.4, 10, 3.0, [0, 5.5, -7.5]);
 
-    // Dark contrast bands to carve out sharp plastic edges & bevels on bright backgrounds
-    addSoftbox('#141820', 1.0, 1.8, 11, [-5.2, 0.5, 6.0]);
-    addSoftbox('#141820', 1.0, 1.8, 11, [5.4, 0.5, 6.0]);
-    addSoftbox('#221f1c', 1.0, 14, 2.0, [0, -6.5, 3.5]);
+    // Dark negative-fill architectural flags
+    addSoftbox('#191715', 1.0, 1.9, 11, [-5.2, 0.5, 6.0]);
+    addSoftbox('#191715', 1.0, 1.9, 11, [5.4, 0.5, 6.0]);
+    addSoftbox('#24201c', 1.0, 14, 2.2, [0, -6.5, 3.5]);
   } else {
-    // Midnight listening lounge: warm amber overhead lamp + cool indigo rim lights
-    addSoftbox('#ffecd2', 3.6, 10, 2.4, [0, 7.5, 4.5]);
-    addSoftbox('#b4d0ff', 3.0, 2.4, 9.5, [-8.5, 1.5, 4.0]);
-    addSoftbox('#ffcf9e', 2.8, 2.4, 8.5, [8.8, 2.0, 4.5]);
-    addSoftbox('#c4d8ff', 2.8, 9.0, 2.5, [0, 5.5, -7.5]);
-    addSoftbox('#443830', 1.1, 12.0, 4.0, [0, -7.5, 3.0]);
+    // Tokyo jazz kissa: warm overhead tungsten wash + subtle cool rim + dark walnut bounce
+    addSoftbox('#ffe5c4', 3.4, 9.5, 2.4, [0, 7.5, 4.5]);
+    addSoftbox('#a8c4ef', 2.5, 2.2, 9.0, [-8.5, 1.5, 4.0]);
+    addSoftbox('#ffc68f', 2.7, 2.4, 8.5, [8.8, 2.0, 4.5]);
+    addSoftbox('#c9d6e8', 2.2, 8.5, 2.5, [0, 5.5, -7.5]);
+    addSoftbox('#362c24', 1.0, 12.0, 4.0, [0, -7.5, 3.0]);
   }
 
   const rt = pmrem.fromScene(envScene, 0.035);
@@ -193,83 +138,105 @@ export function createStudioEnvironment(renderer, themeId = 'warm-oak') {
 }
 
 /**
- * Builds the physical 3D Listening Tabletop Stage + Soft Ambient Aura Backdrop
+ * Builds the real-material 3D Listening Room Stage:
+ * - Photographic limewash / micro-cement / Venetian plaster back wall
+ * - Real photographic oak / travertine / walnut tabletop with bump micro-grain
+ * - Soft architectural wall-table crevice AO shadow (no CGI horizon seam, no AI glow orb)
+ * - Grounded Hero Contact Shadow & restrained gallery wall stencil watermark
  */
 export function createListeningStage(scene) {
   const stageGroup = new THREE.Group();
   stageGroup.name = 'listening-stage';
 
-  const textures = {
-    oak: createTableSurfaceTexture('oak'),
-    stone: createTableSurfaceTexture('stone'),
-    walnut: createTableSurfaceTexture('walnut'),
+  const wallTextures = {
+    oak: loadPhotoTexture('wall-warm.jpg', false),
+    stone: loadPhotoTexture('wall-gallery.jpg', false),
+    walnut: loadPhotoTexture('wall-midnight.jpg', false),
   };
 
-  // 1. Tactile Matte Tabletop Surface beneath the CDs
-  const tableMat = new THREE.MeshStandardMaterial({
-    map: textures.oak,
-    roughness: 0.78,
-    metalness: 0.04,
-    envMapIntensity: 0.55,
+  const tableTextures = {
+    oak: loadPhotoTexture('table-warm.jpg', true, 2.6, 2.0),
+    stone: loadPhotoTexture('table-gallery.jpg', true, 2.4, 1.9),
+    walnut: loadPhotoTexture('table-midnight.jpg', true, 2.5, 1.9),
+  };
+
+  // 1. Photographic Architectural Back Wall (natural plaster & window light baked in; fog disabled)
+  const wallMat = new THREE.MeshBasicMaterial({
+    map: wallTextures.oak,
+    color: new THREE.Color('#ffffff'),
+    fog: false,
   });
-  const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(34, 26), tableMat);
+  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(25.6, 14.4), wallMat);
+  wallMesh.position.set(0, 1.15, -4.85);
+  stageGroup.add(wallMesh);
+
+  // 2. Real Physical Tabletop Slab with organic wood/stone photo texture & subtle bump
+  const tableMat = new THREE.MeshStandardMaterial({
+    map: tableTextures.oak,
+    bumpMap: tableTextures.oak,
+    bumpScale: 0.008,
+    color: new THREE.Color('#f5efe6'),
+    roughness: 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.35,
+    fog: false,
+  });
+  // Placed cleanly from z = -4.85 (meeting the plaster wall) forward to z = +8.5
+  const tableDepth = 13.35;
+  const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(28, tableDepth), tableMat);
   tableMesh.rotation.x = -Math.PI / 2;
-  tableMesh.position.set(0, -1.04, -1.2);
+  tableMesh.position.set(0, -1.04, -4.85 + tableDepth * 0.5);
   tableMesh.receiveShadow = true;
   stageGroup.add(tableMesh);
 
-  // Subtle decorative horizontal tabletop lip / edge shadow line in distance
-  const grooveMat = new THREE.MeshBasicMaterial({
-    color: '#000000',
-    transparent: true,
-    opacity: 0.06,
-  });
-  const backEdgeLine = new THREE.Mesh(new THREE.PlaneGeometry(34, 0.04), grooveMat);
-  backEdgeLine.rotation.x = -Math.PI / 2;
-  backEdgeLine.position.set(0, -1.035, -4.6);
-  stageGroup.add(backEdgeLine);
+  // 3. Soft Architectural Wall-Meets-Table Crevice AO Shadow (replaces sharp CGI horizon line)
+  const creviceCanvas = document.createElement('canvas');
+  creviceCanvas.width = 64;
+  creviceCanvas.height = 256;
+  const crCtx = creviceCanvas.getContext('2d');
+  const crGrad = crCtx.createLinearGradient(0, 0, 0, 256);
+  crGrad.addColorStop(0.0, 'rgba(18, 14, 10, 0.0)');
+  crGrad.addColorStop(0.36, 'rgba(18, 14, 10, 0.14)');
+  crGrad.addColorStop(0.5, 'rgba(14, 10, 8, 0.34)');
+  crGrad.addColorStop(0.66, 'rgba(18, 14, 10, 0.12)');
+  crGrad.addColorStop(1.0, 'rgba(18, 14, 10, 0.0)');
+  crCtx.fillStyle = crGrad;
+  crCtx.fillRect(0, 0, 64, 256);
 
-  // 2. Soft Dynamic Album-Tinted Studio Glow behind the CDs
-  // Uses a smooth radial canvas texture so there are zero harsh polygon edges
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = 512;
-  glowCanvas.height = 512;
-  const gCtx = glowCanvas.getContext('2d');
-  const rad = gCtx.createRadialGradient(256, 256, 10, 256, 256, 250);
-  rad.addColorStop(0, 'rgba(255,255,255,0.88)');
-  rad.addColorStop(0.45, 'rgba(255,255,255,0.34)');
-  rad.addColorStop(1, 'rgba(255,255,255,0.0)');
-  gCtx.fillStyle = rad;
-  gCtx.fillRect(0, 0, 512, 512);
-
-  const glowTex = new THREE.CanvasTexture(glowCanvas);
-  const auraMat = new THREE.MeshBasicMaterial({
-    map: glowTex,
-    color: new THREE.Color('#e8c49a'),
+  const creviceTex = new THREE.CanvasTexture(creviceCanvas);
+  const wallCreviceMat = new THREE.MeshBasicMaterial({
+    map: creviceTex,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.72,
     depthWrite: false,
+    fog: false,
   });
-  const auraMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 8.5), auraMat);
-  auraMesh.position.set(0, 0.45, -4.2);
-  stageGroup.add(auraMesh);
+  // Soft vertical wall-base AO shadow
+  const wallCreviceMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1.35), wallCreviceMat);
+  wallCreviceMesh.position.set(0, -0.78, -4.82);
+  stageGroup.add(wallCreviceMesh);
 
-  // 3. Soft Shadow Plane overlay so shadows remain clean & artistic on every theme
-  const shadowMat = new THREE.ShadowMaterial({ opacity: 0.16 });
-  const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(34, 26), shadowMat);
+  // Soft horizontal table-back AO shadow along the baseboard junction
+  const tableCreviceMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1.65), wallCreviceMat);
+  tableCreviceMesh.rotation.x = -Math.PI / 2;
+  tableCreviceMesh.position.set(0, -1.035, -4.35);
+  stageGroup.add(tableCreviceMesh);
+
+  // 4. Directional Shadow Receiver Plane for browse layouts
+  const shadowMat = new THREE.ShadowMaterial({ opacity: 0.14 });
+  const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(28, tableDepth), shadowMat);
   shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.set(0, -1.032, -1.2);
+  shadowPlane.position.set(0, -1.033, -4.85 + tableDepth * 0.5);
   shadowPlane.receiveShadow = true;
   stageGroup.add(shadowPlane);
 
-  // 4. Grounded Hero Contact Shadow (dual-layer crisp AO core + soft tabletop penumbra)
+  // 5. Grounded Hero Contact Shadow (dual-layer crisp AO core + soft tabletop penumbra)
   const contactCanvas = document.createElement('canvas');
   contactCanvas.width = 512;
   contactCanvas.height = 256;
   const cCtx = contactCanvas.getContext('2d');
   cCtx.clearRect(0, 0, 512, 256);
 
-  // Wide soft ambient penumbra
   cCtx.save();
   cCtx.translate(256, 128);
   cCtx.scale(1.0, 0.44);
@@ -284,7 +251,6 @@ export function createListeningStage(scene) {
   cCtx.fill();
   cCtx.restore();
 
-  // Tight inner contact core directly under case bottom rim
   cCtx.save();
   cCtx.translate(256, 128);
   cCtx.scale(1.0, 0.16);
@@ -310,7 +276,7 @@ export function createListeningStage(scene) {
   contactShadowMesh.position.set(0, -1.028, 0.45);
   stageGroup.add(contactShadowMesh);
 
-  // 5. Giant Spatial Editorial Month Watermark projected gently on the gallery back wall
+  // 6. Restrained Architectural Wall Stencil Watermark (embedded softly onto plaster wall)
   const watermarkCache = new Map();
   let currentWatermarkKey = '';
 
@@ -326,18 +292,16 @@ export function createListeningStage(scene) {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
 
-    const ink = isLight ? '32, 26, 20' : '242, 245, 255';
+    const ink = isLight ? '46, 38, 30' : '240, 234, 224';
 
-    // Oversized ultra-light architectural month numeral
     ctx.fillStyle = `rgba(${ink}, 1.0)`;
-    ctx.font = '200 660px "Helvetica Neue", "Inter", Arial, sans-serif';
+    ctx.font = '200 620px "Helvetica Neue", "Inter", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(album.monthNum || '01', w * 0.5, h * 0.47);
 
-    // Whisper-wide editorial subtitle underneath
     ctx.fillStyle = `rgba(${ink}, 0.72)`;
-    ctx.font = '500 54px "SF Mono", Menlo, monospace';
+    ctx.font = '500 50px "SF Mono", Menlo, monospace';
     const sub = `${album.monthShort || 'JAN'}   ·   ${album.year || '2026'}   ·   ${album.monthZh || ''}`;
     ctx.fillText(sub, w * 0.5, h * 0.84);
 
@@ -352,40 +316,47 @@ export function createListeningStage(scene) {
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
+    fog: false,
   });
-  const watermarkMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 4.6), watermarkMat);
-  watermarkMesh.position.set(0, 0.72, -3.65);
+  const watermarkMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 4.5), watermarkMat);
+  watermarkMesh.position.set(0, 0.78, -4.76);
   stageGroup.add(watermarkMesh);
 
   scene.add(stageGroup);
 
-  const targetAuraColor = new THREE.Color('#e8c49a');
-  let targetAuraOpacity = 0.24;
   let currentThemeIsLight = true;
+  let baseShadowOpacity = 0.14;
+  let targetShadowPlaneOpacity = 0.14;
 
-  let baseShadowOpacity = 0.16;
-  let targetShadowPlaneOpacity = 0.16;
   let targetContactX = 0;
   let targetContactZ = 0.45;
   let targetContactScaleX = 1.0;
   let targetContactOpacity = 0.0;
 
   let targetWatermarkOpacity = 0.0;
-  let targetWatermarkY = 0.72;
+  let targetWatermarkY = 0.78;
   let activeWatermarkAlbum = null;
 
   function applyTheme(themeId) {
     const cfg = STUDIO_THEMES[themeId] || STUDIO_THEMES['warm-oak'];
     currentThemeIsLight = cfg.isLight;
-    tableMat.map = textures[cfg.tableStyle];
-    tableMat.roughness = cfg.tableStyle === 'walnut' ? 0.62 : 0.8;
+
+    wallMat.map = wallTextures[cfg.tableStyle];
+    wallMat.color.set(cfg.wallTint);
+    wallMat.needsUpdate = true;
+
+    tableMat.map = tableTextures[cfg.tableStyle];
+    tableMat.bumpMap = tableTextures[cfg.tableStyle];
+    tableMat.bumpScale = cfg.tableBumpScale;
+    tableMat.color.set(cfg.tableTint);
+    tableMat.roughness = cfg.tableRoughness;
     tableMat.needsUpdate = true;
 
+    wallCreviceMat.opacity = cfg.isLight ? 0.62 : 0.92;
+
     baseShadowOpacity = cfg.shadowOpacity;
-    targetShadowPlaneOpacity = cfg.shadowOpacity;
-    shadowMat.opacity = cfg.shadowOpacity;
-    targetAuraOpacity = cfg.wallGlowAlpha;
-    grooveMat.opacity = cfg.isLight ? 0.055 : 0.25;
+    targetShadowPlaneOpacity = targetContactOpacity > 0.05 ? 0.0 : cfg.shadowOpacity;
+    shadowMat.opacity = targetShadowPlaneOpacity;
 
     if (activeWatermarkAlbum) {
       watermarkMat.map = getWatermarkTexture(activeWatermarkAlbum, currentThemeIsLight);
@@ -393,22 +364,19 @@ export function createListeningStage(scene) {
     }
   }
 
-  function setMoodAccent(hexColor, boost = 1.0) {
-    targetAuraColor.set(hexColor);
-    auraMat.userData.boost = boost;
-  }
+  // Kept as a no-op / subtle hook for API compatibility — no artificial digital glow orb
+  function setMoodAccent() {}
 
   function setHeroContactShadow(x, z, widthScale, opacity) {
     targetContactX = x;
     targetContactZ = z;
     targetContactScaleX = widthScale;
     targetContactOpacity = opacity;
-    // Smoothly fade out harsh directional shadow strip when hero contact shadow grounds the close-up CD
     targetShadowPlaneOpacity = opacity > 0.05 ? 0.0 : baseShadowOpacity;
   }
 
-  function setWatermarkMonth(album, opacity = 0.09, yPos = 0.72, resetSlide = false) {
-    if (!album) {
+  function setWatermarkMonth(album, opacity = 0.07, yPos = 0.78, resetSlide = false) {
+    if (!album || opacity <= 0.001) {
       targetWatermarkOpacity = 0.0;
       return;
     }
@@ -419,7 +387,7 @@ export function createListeningStage(scene) {
       watermarkMat.map = getWatermarkTexture(album, currentThemeIsLight);
       watermarkMat.needsUpdate = true;
       if (resetSlide) {
-        watermarkMesh.position.y = yPos - 0.34;
+        watermarkMesh.position.y = yPos - 0.3;
         watermarkMat.opacity = Math.min(watermarkMat.opacity, 0.01);
       }
     }
@@ -431,15 +399,6 @@ export function createListeningStage(scene) {
     const factor = 1 - Math.exp(-3.8 * dt);
     const fastFactor = 1 - Math.exp(-7.2 * dt);
 
-    auraMat.color.lerp(targetAuraColor, factor);
-    const boost = auraMat.userData.boost || 1.0;
-    auraMat.opacity = THREE.MathUtils.lerp(
-      auraMat.opacity,
-      Math.min(0.58, targetAuraOpacity * boost),
-      factor
-    );
-
-    // Smooth hero contact shadow grounding
     contactShadowMesh.position.x = THREE.MathUtils.lerp(
       contactShadowMesh.position.x,
       targetContactX,
@@ -455,7 +414,7 @@ export function createListeningStage(scene) {
       targetContactScaleX,
       fastFactor
     );
-    const themeShadowBoost = currentThemeIsLight ? 0.58 : 0.92;
+    const themeShadowBoost = currentThemeIsLight ? 0.56 : 0.9;
     contactMat.opacity = THREE.MathUtils.lerp(
       contactMat.opacity,
       targetContactOpacity * themeShadowBoost,
@@ -467,7 +426,6 @@ export function createListeningStage(scene) {
       fastFactor
     );
 
-    // Smooth giant editorial month watermark on back gallery wall
     watermarkMesh.position.y = THREE.MathUtils.lerp(
       watermarkMesh.position.y,
       targetWatermarkY,
