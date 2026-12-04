@@ -638,7 +638,7 @@ export function createDiscTextureFromImage(img, album) {
     size / 2,
     size / 2,
     size * 0.458,
-    `${album.catalog} · ${album.title} · CUSTOM DISC · COMPACT DISC DIGITAL AUDIO`,
+    `${album.catalog} · ${album.title} · ${album.artist} · COMPACT DISC DIGITAL AUDIO`,
     'rgba(255,255,255,0.65)'
   );
   drawCdCenterHardware(ctx, size);

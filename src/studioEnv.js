@@ -386,7 +386,7 @@ export function createListeningStage(scene, options = {}) {
   // =========================================================
   const puckGroup = new THREE.Group();
   const PUCK_HIDDEN_Y = TABLE_Y - 0.32;
-  puckGroup.position.set(-2.7, TABLE_Y, -2.5);
+  puckGroup.position.set(-3.3, TABLE_Y, -3.2);
   stageGroup.add(puckGroup);
 
   const puckMetalMat = new THREE.MeshStandardMaterial({

@@ -1411,6 +1411,37 @@ function loadImageUrl(url) {
   });
 }
 
+// Derive spine paper + accent colours from the real cover so the 3D case matches the artwork
+function paletteFromImage(img) {
+  const n = 24;
+  const c = document.createElement('canvas');
+  c.width = n;
+  c.height = n;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, n, n);
+  const data = ctx.getImageData(0, 0, n, n).data;
+  let sr = 0, sg = 0, sb = 0;
+  const px = [];
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+    sr += r; sg += g; sb += b;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    px.push({ r, g, b, s: max === 0 ? 0 : (max - min) / max, v: max });
+  }
+  const count = data.length / 4;
+  const avg = new THREE.Color(sr / count, sg / count, sb / count);
+  px.sort((a, b) => b.s * b.v - a.s * a.v);
+  const top = px.slice(0, Math.max(6, Math.floor(px.length * 0.12)));
+  const acc = top.reduce((o, p) => ({ r: o.r + p.r, g: o.g + p.g, b: o.b + p.b }), { r: 0, g: 0, b: 0 });
+  const accent = new THREE.Color(acc.r / top.length, acc.g / top.length, acc.b / top.length);
+  const lum = 0.2126 * avg.r + 0.7152 * avg.g + 0.0722 * avg.b;
+  if (lum > 0.62) {
+    return { spineBg: '#efebe4', spineFg: '#1c1a17', accent: `#${accent.getHexString()}` };
+  }
+  const dark = avg.clone().multiplyScalar(0.42);
+  return { spineBg: `#${dark.getHexString()}`, spineFg: '#efe9df', accent: `#${accent.getHexString()}` };
+}
+
 async function loadMediaManifest() {
   let manifest;
   try {
@@ -1439,7 +1470,11 @@ async function loadMediaManifest() {
 
     if (entry.cover) {
       loadImageUrl(`${ASSET_BASE}${entry.cover}`)
-        .then((img) => cd.setCustomCoverImage(img))
+        .then((img) => {
+          cd.setCustomCoverImage(img);
+          Object.assign(cd.album, paletteFromImage(img));
+          cd.refreshMetadataTextures();
+        })
         .catch(() => {});
     }
     if (entry.audio) {
