@@ -1,43 +1,44 @@
 import * as THREE from 'three';
+import { TABLE_Y, PLINTH_TOP_Y } from './studioEnv.js';
 
-export const LAYOUT_NAMES = ['skewed', 'wave', 'shelf', 'arc'];
+export const LAYOUT_NAMES = ['skewed', 'wave', 'shelf', 'arc', 'trail'];
+
+// Half height of a jewel case at scale 1.0 (CASE_H = 1.25)
+const HALF_H = 0.625;
 
 /**
- * Computes target position, rotation, and scale for CD index `i`
- * in one of the four signature layouts (Skewed, Wave, Shelf, Arc).
+ * Computes target position, rotation, and scale for CD index `i`.
+ * Grounded layouts (skewed / shelf / arc) rest physically on the tabletop or display rail,
+ * so their bottom edge always touches a real surface. Wave / Trail are intentional floating ribbons.
  */
 export function computeLayoutTransform(layout, index, count, scrollOffset, hoverAmount, time, playCount = 60) {
   const pos = new THREE.Vector3();
   const rot = new THREE.Euler(0, 0, 0, 'YXZ');
   let scale = 1.0;
 
-  // Signed distance from currently focused scroll position
   const u = index - scrollOffset;
   const playBoost = Math.max(-0.08, Math.min(0.14, (playCount - 65) * 0.0028));
 
   switch (layout) {
     case 'skewed': {
-      // Grounded diagonal gallery lineup standing cleanly on the 3D display console plinth!
-      // Bottom of scale-1.0 CD (CASE_H/2 = 0.625) sits right at PLINTH_TOP_Y (-0.78) when y = -0.15
-      pos.x = u * 0.78 + 0.12;
-      pos.y = -0.145 + Math.max(0, u) * 0.015;
-      pos.z = -u * 0.56 + 0.24;
+      // Diagonal line of cases standing on the tabletop, receding into the room
+      scale = 1.0 + hoverAmount * 0.04;
+      pos.x = u * 0.74 + 0.1;
+      pos.z = -u * 0.62 + 0.3;
+      pos.y = TABLE_Y + HALF_H * scale;
 
-      rot.x = 0.03;
-      rot.y = -0.48;
+      rot.x = 0.0;
+      rot.y = -0.56;
       rot.z = 0.0;
 
-      // Physically lifts UP out of the display groove when hovered!
-      pos.y += hoverAmount * 0.24;
-      pos.z += hoverAmount * 0.26;
-      rot.y += hoverAmount * 0.16;
-      scale = 1.0 + hoverAmount * 0.04;
+      // Lifted straight up off the table when hovered
+      pos.y += hoverAmount * 0.26;
+      pos.z += hoverAmount * 0.2;
+      rot.y += hoverAmount * 0.18;
       break;
     }
 
     case 'wave': {
-      // Sweeping diagonal cascade ribbon (top-left -> bottom-right)
-      // Heavily looped months emerge subtly prouder along the wave!
       const wavePhase = u * 0.55;
       pos.x = u * 0.44 - playBoost * 0.45;
       pos.y = -u * 0.48 + Math.sin(wavePhase + time * 0.45) * 0.04 + playBoost * 0.25;
@@ -47,7 +48,6 @@ export function computeLayoutTransform(layout, index, count, scrollOffset, hover
       rot.y = 0.28 + Math.sin(wavePhase) * 0.08;
       rot.z = -0.42;
 
-      // Signature Wave hover: slide the hovered jewel case cleanly out to the upper-left!
       pos.x -= hoverAmount * 0.52;
       pos.y += hoverAmount * 0.28;
       pos.z += hoverAmount * 0.48;
@@ -57,42 +57,40 @@ export function computeLayoutTransform(layout, index, count, scrollOffset, hover
     }
 
     case 'shelf': {
-      // Upright record-store shelf standing squarely in the physical 3D console groove
+      // Upright record-store row slotted into the slim display rail
+      scale = 1.06 - Math.min(Math.abs(u), 3.5) * 0.022 + hoverAmount * 0.04;
       const spreadX = u * 0.66 + Math.sign(u) * Math.min(Math.abs(u), 1) * 0.14;
       pos.x = spreadX;
-      pos.y = -0.105;
-      pos.z = -Math.abs(u) * 0.16 + 0.34;
+      pos.z = -Math.abs(u) * 0.12 + 0.3;
+      pos.y = PLINTH_TOP_Y + HALF_H * scale;
 
-      // Center CD stands dead-on showing its vertical spine; flanking CDs fan subtly
       const fanAngle = Math.tanh(u * 0.62) * 0.52;
       rot.x = 0.0;
       rot.y = Math.PI * 0.5 + fanAngle;
       rot.z = 0.0;
 
-      // Hover slides the album cleanly up & forward off the rail
       pos.z += hoverAmount * 0.44;
-      pos.y += hoverAmount * 0.14;
+      pos.y += hoverAmount * 0.16;
       rot.y -= Math.sign(u || 1) * hoverAmount * 0.12;
-      scale = 1.08 - Math.min(Math.abs(u), 3.5) * 0.025 + hoverAmount * 0.04;
       break;
     }
 
     case 'arc':
     default: {
-      // Wide curved panoramic showcase arc anchored cleanly above the wooden tabletop
-      const angle = u * 0.35;
-      const radius = 4.5;
+      // Curved panoramic arc standing on the tabletop
+      scale = 1.04 - Math.min(Math.abs(u), 2.5) * 0.03 + hoverAmount * 0.05;
+      const angle = u * 0.34;
+      const radius = 4.4;
       pos.x = Math.sin(angle) * radius;
-      pos.y = -0.125;
-      pos.z = (Math.cos(angle) - 1.0) * radius + 0.42;
+      pos.z = (Math.cos(angle) - 1.0) * radius + 0.4;
+      pos.y = TABLE_Y + HALF_H * scale;
 
-      rot.x = -0.04;
+      rot.x = 0.0;
       rot.y = -angle * 0.92;
-      rot.z = -0.03 * Math.sin(angle);
+      rot.z = 0.0;
 
-      pos.y += hoverAmount * 0.2;
+      pos.y += hoverAmount * 0.22;
       pos.z += hoverAmount * 0.34;
-      scale = 1.06 - Math.min(Math.abs(u), 2.5) * 0.035 + hoverAmount * 0.05;
       break;
     }
   }

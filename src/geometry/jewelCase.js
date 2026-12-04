@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   createDiscLabelTexture,
   createDiscTextureFromImage,
@@ -14,6 +16,39 @@ export const SPINE_W = 0.125;
 export const DISC_X = SPINE_W * 0.5; // +0.0625
 export const DISC_R = 0.582;
 export const HOLE_R = 0.075;
+
+/**
+ * Loads the Blender-authored precision jewel case (blender/build_jewel_case.py).
+ * Returns { Base_pane, Base_rim, Tray, Hub, Spine_cover, Lid_pane, Lid_rim } geometries,
+ * already authored in the same three.js units/frames as the procedural fallback.
+ * Resolves to null on failure so the procedural case is used instead.
+ */
+export async function loadJewelCaseModel(url, dracoPath = 'draco/') {
+  try {
+    const draco = new DRACOLoader().setDecoderPath(dracoPath).setDecoderConfig({ type: 'wasm' });
+    const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
+    draco.dispose();
+    const geoms = {};
+    gltf.scene.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.updateWorldMatrix(true, false);
+      const g = obj.geometry.clone();
+      g.applyMatrix4(obj.matrixWorld);
+      const key = (obj.name || '').replace(/\.\d+$/, '');
+      geoms[key] = g;
+    });
+    const required = ['Base_pane', 'Base_rim', 'Tray', 'Hub', 'Spine_cover', 'Lid_pane', 'Lid_rim'];
+    const missing = required.filter((k) => !geoms[k]);
+    if (missing.length) {
+      console.warn('[jewelCase] model missing parts, using procedural case:', missing);
+      return null;
+    }
+    return geoms;
+  } catch (err) {
+    console.warn('[jewelCase] failed to load precision model, using procedural case', err);
+    return null;
+  }
+}
 
 /**
  * Helper to create a RingGeometry with planar square UVs (0..1)
@@ -118,26 +153,62 @@ function createPerimeterFrameGeometry(outerW, outerH, wallThickness, depth, corn
 }
 
 /**
+ * Patches a transparent material so alpha rises with the Fresnel term:
+ * alpha = mix(baseOpacity, edgeAlpha, (1 - |N·V|)^power)
+ */
+const EDGE_UNIFORMS = {
+  uEdgeTint: { value: new THREE.Color('#5d6672') },
+  uEdgeMix: { value: 0.5 },
+};
+
+function applyFresnelAlpha(material, edgeAlpha, power, tintScale = 1) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uEdgeTint = EDGE_UNIFORMS.uEdgeTint;
+    shader.uniforms.uEdgeMix = EDGE_UNIFORMS.uEdgeMix;
+    shader.fragmentShader = 'uniform vec3 uEdgeTint;\nuniform float uEdgeMix;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `{
+        float nv = abs(dot(normalize(normal), normalize(vViewPosition)));
+        float fres = pow(1.0 - clamp(nv, 0.0, 1.0), ${power.toFixed(2)});
+        diffuseColor.a = mix(diffuseColor.a, ${edgeAlpha.toFixed(3)}, fres);
+        // grazing faces / bevels pick up the refraction-line tint (dark on light rooms, icy on dark)
+        float edgeK = clamp(fres * 1.6, 0.0, 1.0) * uEdgeMix * ${tintScale.toFixed(2)};
+        outgoingLight = mix(outgoingLight, uEdgeTint * (0.6 + 0.4 * dot(outgoingLight, vec3(0.333))), edgeK);
+      }
+      #include <opaque_fragment>`
+    );
+  };
+  material.customProgramCacheKey = () => `fresnelAlpha-${edgeAlpha}-${power}-${tintScale}`;
+  material.needsUpdate = true;
+}
+
+/**
  * Shared reusable geometries & polycarbonate materials across all CD cases
  */
-export function createSharedCaseResources(polyMaps) {
-  const plasticPaneMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#dce8ff'),
-    metalness: 0.08,
-    roughness: 0.07,
-    roughnessMap: polyMaps.roughnessMap,
-    bumpMap: polyMaps.bumpMap,
-    bumpScale: 0.0026,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.035,
-    reflectivity: 1.0,
-    ior: 1.52,
-    envMapIntensity: 2.5,
-    transparent: true,
-    opacity: 0.11,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+export function createSharedCaseResources(polyMaps, caseModel = null) {
+  // Clear polycarbonate: reflection-only additive shading, so the lid never washes the disc
+  // into a milky haze. Real clear plastic only ADDS light (Fresnel reflections + scratches).
+  const makeClearPane = (envIntensity, bumpScale) =>
+    new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#000000'),
+      metalness: 0.0,
+      roughness: 0.04,
+      roughnessMap: polyMaps.roughnessMap,
+      bumpMap: polyMaps.bumpMap,
+      bumpScale,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      ior: 1.5,
+      specularIntensity: 1.0,
+      envMapIntensity: envIntensity,
+      transparent: true,
+      opacity: 1.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+  const plasticPaneMat = makeClearPane(1.5, 0.0026);
 
   // Beveled perimeter plastic catches sharper rim reflections
   const plasticRimMat = new THREE.MeshPhysicalMaterial({
@@ -179,29 +250,11 @@ export function createSharedCaseResources(polyMaps) {
   });
 
   // Back plate clear plastic
-  const backPaneMat = plasticPaneMat.clone();
-  backPaneMat.opacity = 0.14;
+  const backPaneMat = makeClearPane(1.0, 0.002);
 
   // Hero Close-Up Optical Polycarbonate (razor-clear crystal acrylic with crisp Fresnel bevels
   // and hairline micro-scratches — preserves 100% crisp disc ink & zero background bleed-through)
-  const heroPlasticPaneMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#ffffff'),
-    metalness: 0.04,
-    roughness: 0.035,
-    roughnessMap: polyMaps.roughnessMap,
-    bumpMap: polyMaps.bumpMap,
-    bumpScale: 0.0028,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.018,
-    ior: 1.52,
-    reflectivity: 1.0,
-    specularIntensity: 1.0,
-    envMapIntensity: 2.35,
-    transparent: true,
-    opacity: 0.085,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const heroPlasticPaneMat = makeClearPane(1.9, 0.0028);
 
   const heroPlasticRimMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#dce5f2'),
@@ -275,13 +328,48 @@ export function createSharedCaseResources(polyMaps) {
   const hubBaseRingGeom = new THREE.CylinderGeometry(0.072, 0.074, 0.022, 32, 1, true);
   hubBaseRingGeom.rotateX(Math.PI / 2);
 
+  // Precision-model mode: the panes are now real solid plates (front + back faces),
+  // so render front faces only to avoid doubling the tint, and add a light clear
+  // material for the ribbed spine cover.
+  const spineCoverMat = plasticRimMat.clone();
+  spineCoverMat.opacity = 0.2;
+  if (caseModel) {
+    plasticPaneMat.side = THREE.FrontSide;
+    backPaneMat.side = THREE.FrontSide;
+    heroPlasticPaneMat.side = THREE.FrontSide;
+    // Fresnel opacity: clear faces stay glass-clear head-on, while bevels, walls and
+    // grazing angles ramp up to near-solid reflections like real polystyrene.
+    applyFresnelAlpha(plasticPaneMat, 0.55, 3.2, 0.6);
+    applyFresnelAlpha(backPaneMat, 0.45, 3.2, 0.6);
+    applyFresnelAlpha(heroPlasticPaneMat, 0.5, 3.4, 0.6);
+    applyFresnelAlpha(plasticRimMat, 0.92, 1.6, 1.0);
+    applyFresnelAlpha(heroPlasticRimMat, 0.92, 1.6, 1.0);
+    applyFresnelAlpha(spineCoverMat, 0.7, 2.2, 0.8);
+    applyFresnelAlpha(trayMat, 0.62, 2.4, 0.9);
+    applyFresnelAlpha(hubMat, 0.95, 1.8, 0.5);
+  }
+
   function applyTheme(isLight) {
+    applyBaseTheme(isLight);
+    if (!caseModel) return;
+    EDGE_UNIFORMS.uEdgeTint.value.set(isLight ? '#4f5967' : '#eef4ff');
+    EDGE_UNIFORMS.uEdgeMix.value = isLight ? 0.62 : 0.4;
+    // Solid plates have real thickness + fresnel edges, so the flat tint can be much lighter
+    plasticPaneMat.opacity *= 0.5;
+    backPaneMat.opacity *= 0.45;
+    heroPlasticPaneMat.opacity *= 0.55;
+    trayMat.opacity *= 0.6;
+    plasticRimMat.opacity *= 0.55;
+    heroPlasticRimMat.opacity *= 0.55;
+  }
+
+  function applyBaseTheme(isLight) {
+    spineCoverMat.color.copy(isLight ? new THREE.Color('#8f98a6') : new THREE.Color('#c8d4e6'));
+    spineCoverMat.opacity = isLight ? 0.24 : 0.2;
     if (isLight) {
       // On bright warm/gallery rooms, crisp neutral-cool acrylic tint + slightly higher rim definition
       // makes clear jewel cases pop realistically instead of washing out
-      plasticPaneMat.color.set('#ffffff');
-      plasticPaneMat.opacity = 0.14;
-      plasticPaneMat.envMapIntensity = 1.65;
+      plasticPaneMat.envMapIntensity = 1.5;
 
       plasticRimMat.color.set('#8f98a6');
       plasticRimMat.opacity = 0.52;
@@ -294,20 +382,15 @@ export function createSharedCaseResources(polyMaps) {
       hubMat.color.set('#555d6b');
       hubMat.opacity = 0.72;
 
-      backPaneMat.color.set('#ffffff');
-      backPaneMat.opacity = 0.13;
+      backPaneMat.envMapIntensity = 1.0;
 
-      heroPlasticPaneMat.color.set('#ffffff');
-      heroPlasticPaneMat.opacity = 0.08;
-      heroPlasticPaneMat.envMapIntensity = 2.0;
+      heroPlasticPaneMat.envMapIntensity = 1.9;
       heroPlasticRimMat.color.set('#8f99a8');
       heroPlasticRimMat.opacity = 0.52;
       heroPlasticRimMat.envMapIntensity = 2.4;
     } else {
       // On dark midnight listening room, luminous ice-clear specular highlights shine on dark backdrop
-      plasticPaneMat.color.set('#dce8ff');
-      plasticPaneMat.opacity = 0.11;
-      plasticPaneMat.envMapIntensity = 2.4;
+      plasticPaneMat.envMapIntensity = 1.9;
 
       plasticRimMat.color.set('#c8d4e6');
       plasticRimMat.opacity = 0.42;
@@ -320,12 +403,9 @@ export function createSharedCaseResources(polyMaps) {
       hubMat.color.set('#8e96a3');
       hubMat.opacity = 0.62;
 
-      backPaneMat.color.set('#eef4ff');
-      backPaneMat.opacity = 0.14;
+      backPaneMat.envMapIntensity = 1.3;
 
-      heroPlasticPaneMat.color.set('#e2eeff');
-      heroPlasticPaneMat.opacity = 0.105;
-      heroPlasticPaneMat.envMapIntensity = 2.85;
+      heroPlasticPaneMat.envMapIntensity = 2.4;
       heroPlasticRimMat.color.set('#d5e2f5');
       heroPlasticRimMat.opacity = 0.46;
       heroPlasticRimMat.envMapIntensity = 3.2;
@@ -334,7 +414,9 @@ export function createSharedCaseResources(polyMaps) {
 
   return {
     applyTheme,
+    model: caseModel,
     materials: {
+      spineCoverMat,
       plasticPaneMat,
       plasticRimMat,
       heroPlasticPaneMat,
@@ -372,7 +454,7 @@ export function createSharedCaseResources(polyMaps) {
  * Builds one complete interactive 3D CD Jewel Case instance
  */
 export function createCdCase(album, index, shared) {
-  const { materials: M, geometries: G } = shared;
+  const { materials: M, geometries: G, model: PM } = shared;
 
   const root = new THREE.Group();
   root.name = `cd-case-${album.id}`;
@@ -387,12 +469,12 @@ export function createCdCase(album, index, shared) {
   const baseGroup = new THREE.Group();
   bodyGroup.add(baseGroup);
 
-  const backPane = new THREE.Mesh(G.baseBackPaneGeom, M.backPaneMat);
-  backPane.position.z = -CASE_D * 0.5 + 0.004;
+  const backPane = new THREE.Mesh(PM ? PM.Base_pane : G.baseBackPaneGeom, M.backPaneMat);
+  if (!PM) backPane.position.z = -CASE_D * 0.5 + 0.004;
   baseGroup.add(backPane);
 
-  const baseRim = new THREE.Mesh(G.baseOuterRimGeom, M.plasticRimMat);
-  baseRim.position.z = -CASE_D * 0.5 + 0.002;
+  const baseRim = new THREE.Mesh(PM ? PM.Base_rim : G.baseOuterRimGeom, M.plasticRimMat);
+  if (!PM) baseRim.position.z = -CASE_D * 0.5 + 0.002;
   baseGroup.add(baseRim);
 
   // =========================================================
@@ -407,12 +489,20 @@ export function createCdCase(album, index, shared) {
 
   // Left inner spine divider + paper insert strip
   const spinePaperX = -CASE_W * 0.5 + SPINE_W * 0.5;
-  const spineBoxGeom = new THREE.BoxGeometry(SPINE_W - 0.022, CASE_H - 0.044, 0.056);
+  const spineBoxGeom = PM
+    ? new THREE.BoxGeometry(SPINE_W - 0.03, CASE_H - 0.05, 0.046)
+    : new THREE.BoxGeometry(SPINE_W - 0.022, CASE_H - 0.044, 0.056);
   const spinePaper = new THREE.Mesh(spineBoxGeom, spineMat);
-  spinePaper.position.set(spinePaperX, 0, -0.012);
+  spinePaper.position.set(spinePaperX - (PM ? 0.002 : 0), 0, PM ? -0.0165 : -0.012);
   spinePaper.castShadow = true;
   baseGroup.add(spinePaper);
 
+  if (PM) {
+    // Precision model: ribbed clear spine cover, smoked moulded tray, rosette hub
+    baseGroup.add(new THREE.Mesh(PM.Spine_cover, M.spineCoverMat));
+    baseGroup.add(new THREE.Mesh(PM.Tray, M.trayMat));
+    baseGroup.add(new THREE.Mesh(PM.Hub, M.hubMat));
+  } else {
   // Clear plastic outer spine shell & vertical molded ribs along front/side spine
   const spineClearCover = new THREE.Mesh(
     new THREE.PlaneGeometry(SPINE_W - 0.01, CASE_H - 0.02),
@@ -458,6 +548,7 @@ export function createCdCase(album, index, shared) {
     tooth.rotation.z = angle + Math.PI / 2;
     hubGroup.add(tooth);
   }
+  } // end procedural fallback
 
   // =========================================================
   // 4. THE CD DISC (Spinning group with Printed Front + Iridescent Shader Back)
@@ -511,13 +602,13 @@ export function createCdCase(album, index, shared) {
   const lidCenterX = G.lidW * 0.5;
 
   // Beveled perimeter frame of lid
-  const lidRim = new THREE.Mesh(G.lidRimGeom, M.plasticRimMat);
-  lidRim.position.set(lidCenterX, 0, 0.001);
+  const lidRim = new THREE.Mesh(PM ? PM.Lid_rim : G.lidRimGeom, M.plasticRimMat);
+  if (!PM) lidRim.position.set(lidCenterX, 0, 0.001);
   lidPivot.add(lidRim);
 
   // Clear polycarbonate front glass face with hairline scratches
-  const lidFace = new THREE.Mesh(G.lidFaceGeom, M.plasticPaneMat);
-  lidFace.position.set(lidCenterX, 0, 0.022);
+  const lidFace = new THREE.Mesh(PM ? PM.Lid_pane : G.lidFaceGeom, M.plasticPaneMat);
+  if (!PM) lidFace.position.set(lidCenterX, 0, 0.022);
   lidPivot.add(lidFace);
 
   // Archival paper Monthly Memory Booklet Card tucked inside the open lid
@@ -534,10 +625,11 @@ export function createCdCase(album, index, shared) {
     side: THREE.FrontSide,
   });
   const bookletMesh = new THREE.Mesh(G.bookletCardGeom, bookletMat);
-  bookletMesh.position.set(lidCenterX, 0, 0.013);
+  bookletMesh.position.set(lidCenterX, 0, PM ? 0.0085 : 0.013);
   bookletMesh.rotation.y = Math.PI;
   lidPivot.add(bookletMesh);
 
+  if (!PM) {
   // Top & bottom booklet retainer tabs on inside of lid
   const topTab = new THREE.Mesh(G.clipTabGeom, M.plasticRimMat);
   topTab.position.set(lidCenterX + 0.14, CASE_H * 0.5 - 0.036, 0.012);
@@ -555,6 +647,7 @@ export function createCdCase(album, index, shared) {
   const bottomPin = new THREE.Mesh(G.hingePinGeom, M.plasticRimMat);
   bottomPin.position.set(0, -CASE_H * 0.5 + 0.05, 0.004);
   lidPivot.add(bottomPin);
+  } // end procedural lid details
 
   // Invisible crisp raycast collider box for reliable hover/click detection
   const hitBox = new THREE.Mesh(

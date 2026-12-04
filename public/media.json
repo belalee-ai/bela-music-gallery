@@ -1,0 +1,113 @@
+{
+  "_readme": "cover 填 covers/01.jpg 这样的相对路径；留空则用默认图案。audio 同理（audio/01.mp3）。title/artist/memoryQuote 留空则用默认文案。",
+  "months": {
+    "10": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "11": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "12": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "01": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "02": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "03": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "04": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "05": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "06": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "07": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "08": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    },
+    "09": {
+      "cover": "",
+      "audio": "",
+      "title": "",
+      "artist": "",
+      "trackTitle": "",
+      "memoryQuote": "",
+      "chorusStartSec": 0
+    }
+  }
+}

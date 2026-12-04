@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ALBUMS as DEFAULT_ALBUMS } from './albums.js';
 import { createPolycarbonateMaps } from './materials/cdTextures.js';
-import { createSharedCaseResources, createCdCase } from './geometry/jewelCase.js';
+import { createSharedCaseResources, createCdCase, loadJewelCaseModel } from './geometry/jewelCase.js';
 import { computeLayoutTransform } from './layouts.js';
 import {
   STUDIO_THEMES,
@@ -81,12 +81,17 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(0, 0.22, 6.2);
 
+// Phones / tablets / small screens: lighter pipeline (no bloom, lower DPR, fewer shadow casters)
+const isLowPower =
+  window.matchMedia('(pointer: coarse)').matches ||
+  Math.min(window.innerWidth, window.innerHeight) < 600;
+
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isLowPower ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = STUDIO_THEMES['warm-oak'].exposure;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -97,7 +102,7 @@ container.appendChild(renderer.domElement);
 const keyLight = new THREE.DirectionalLight('#fff7eb', 2.35);
 keyLight.position.set(3.4, 6.2, 4.8);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.mapSize.set(isLowPower ? 1024 : 2048, isLowPower ? 1024 : 2048);
 keyLight.shadow.camera.near = 1;
 keyLight.shadow.camera.far = 22;
 keyLight.shadow.camera.left = -7.5;
@@ -119,11 +124,11 @@ scene.add(backLight);
 const ambientLight = new THREE.AmbientLight('#d6cfc4', 0.95);
 scene.add(ambientLight);
 
-const listeningStage = createListeningStage(scene);
+const listeningStage = createListeningStage(scene, { lowPower: isLowPower });
 
 // Post-Processing Pipeline: High-threshold Selective Bloom for Leica-style specular edge glints
 const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setPixelRatio(Math.min(window.devicePixelRatio, isLowPower ? 1.5 : 2));
 composer.setSize(window.innerWidth, window.innerHeight);
 
 const renderPass = new RenderPass(scene, camera);
@@ -136,6 +141,7 @@ const bloomPass = new UnrealBloomPass(
   0.93 // high threshold: only razor specular pinpoints & rainbow highlights glow
 );
 composer.addPass(bloomPass);
+bloomPass.enabled = !isLowPower;
 
 const outputPass = new OutputPass();
 composer.addPass(outputPass);
@@ -152,7 +158,9 @@ function getEnvForTheme(themeId) {
 // 2. BUILD THE 12-MONTH 3D CD COLLECTION
 // =========================================================
 const polyMaps = createPolycarbonateMaps();
-const sharedResources = createSharedCaseResources(polyMaps);
+// Blender-authored precision jewel case (falls back to procedural geometry if unavailable)
+const caseModel = await loadJewelCaseModel(`${import.meta.env.BASE_URL}models/jewel_case.glb`);
+const sharedResources = createSharedCaseResources(polyMaps, caseModel);
 
 const casesGroup = new THREE.Group();
 casesGroup.position.y = 0.0;
@@ -220,6 +228,7 @@ const state = {
   mouseNdcY: 0,
   parallaxX: 0,
   parallaxY: 0,
+  camLookY: -0.4,
 
   // 3D Cursor Trail state (order[0] = newest head CD under cursor)
   trailOrder: albums.map((_, i) => i),
@@ -1176,14 +1185,11 @@ function animate() {
   state.parallaxX = damp(state.parallaxX, state.mouseNdcX * parallaxScaleX, 3.2, dt);
   state.parallaxY = damp(state.parallaxY, state.mouseNdcY * parallaxScaleY, 3.2, dt);
 
-  // Subtle plinth depth positioning per mode so grounded layouts lock into the groove while Inspect/Trail breathe
-  if (state.mode === 'inspect') {
-    listeningStage.setPlinthOffsetZ(-0.18);
-  } else if (state.layout === 'wave' || state.layout === 'trail') {
-    listeningStage.setPlinthOffsetZ(-0.55);
-  } else {
-    listeningStage.setPlinthOffsetZ(0.22);
-  }
+  // Display rail rises out of the table only for Shelf; the brass puck stays as a fixed scale reference
+  listeningStage.setPlinthVisible(
+    state.mode === 'browse' && state.layout === 'shelf' && state.tourPhase === 'idle'
+  );
+  listeningStage.setPropsVisible(true);
 
   if (state.tourPhase === 'intro') {
     const introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / 1850);
@@ -1228,21 +1234,36 @@ function animate() {
   } else if (state.layout === 'trail') {
     tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.26 + state.parallaxY, 6.2 * Math.min(narrowBoost, 1.15));
   } else if (state.layout === 'arc') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.34 + state.parallaxY, 5.25 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.95 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2));
   } else if (state.layout === 'shelf') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.32 + state.parallaxY, 5.45 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.55 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2));
   } else if (state.layout === 'wave') {
     tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, 5.9 * Math.min(narrowBoost, 1.15));
   } else {
-    tempTargetCamPos.set(0.18 + editorOffsetX + state.parallaxX, 0.36 + state.parallaxY, 5.55 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(0.18 + editorOffsetX + state.parallaxX, 1.0 + state.parallaxY, 5.55 * Math.min(narrowBoost, 1.15));
   }
+
+  // Grounded layouts are viewed from slightly above, looking down onto the tabletop plane
+  const targetLookY =
+    state.tourPhase === 'intro'
+      ? -0.02
+      : state.mode === 'inspect'
+      ? 0.08
+      : state.layout === 'skewed'
+      ? -0.4
+      : state.layout === 'arc'
+      ? -0.38
+      : state.layout === 'shelf'
+      ? -0.22
+      : -0.02;
+  state.camLookY = damp(state.camLookY, targetLookY, 5.5, dt);
 
   camera.position.x = damp(camera.position.x, tempTargetCamPos.x, 5.5, dt);
   camera.position.y = damp(camera.position.y, tempTargetCamPos.y, 5.5, dt);
   camera.position.z = damp(camera.position.z, tempTargetCamPos.z, 5.5, dt);
   camera.lookAt(
     editorOffsetX * 0.78 + state.parallaxX * 0.16,
-    state.mode === 'inspect' ? 0.08 + state.parallaxY * 0.12 : -0.02 + state.parallaxY * 0.14,
+    state.camLookY + state.parallaxY * 0.13,
     0
   );
 
@@ -1373,5 +1394,60 @@ function animate() {
 
   composer.render();
 }
+
+// =========================================================
+// 9. REAL COVERS / AUDIO / METADATA FROM public/media.json
+// =========================================================
+// Drop files into public/covers and public/audio, list them in public/media.json,
+// and every visitor sees them (no localStorage needed).
+const ASSET_BASE = import.meta.env.BASE_URL || './';
+
+function loadImageUrl(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+async function loadMediaManifest() {
+  let manifest;
+  try {
+    const res = await fetch(`${ASSET_BASE}media.json`, { cache: 'no-cache' });
+    if (!res.ok) return;
+    manifest = await res.json();
+  } catch {
+    return;
+  }
+
+  const hasLocalEdits = !!localStorage.getItem(STORAGE_KEY);
+  const months = manifest.months || {};
+
+  cdCases.forEach((cd, idx) => {
+    const entry = months[pad2(idx + 1)];
+    if (!entry) return;
+
+    if (!hasLocalEdits) {
+      ['title', 'artist', 'moodTag', 'playCount', 'peakHour', 'memoryQuote', 'chorusStartSec'].forEach(
+        (k) => {
+          if (entry[k] !== undefined && entry[k] !== '') cd.album[k] = entry[k];
+        }
+      );
+      cd.refreshMetadataTextures();
+    }
+
+    if (entry.cover) {
+      loadImageUrl(`${ASSET_BASE}${entry.cover}`)
+        .then((img) => cd.setCustomCoverImage(img))
+        .catch(() => {});
+    }
+    if (entry.audio) {
+      audioEngine.registerAudioUrl(cd.album.id, `${ASSET_BASE}${entry.audio}`, entry.trackTitle || '');
+    }
+  });
+}
+
+loadMediaManifest();
 
 animate();

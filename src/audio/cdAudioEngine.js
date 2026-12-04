@@ -87,12 +87,43 @@ export class CdAudioEngine {
   /**
    * Attaches a user-supplied MP3/WAV/M4A file to a specific album
    */
+  /**
+   * Registers a static audio URL (e.g. public/audio/01.mp3) to be attached lazily on first play,
+   * so no AudioContext is created before a user gesture.
+   */
+  registerAudioUrl(albumId, url, displayName = '') {
+    if (!this.pendingUrls) this.pendingUrls = new Map();
+    if (!this.customTracks.has(albumId)) {
+      this.pendingUrls.set(albumId, { url, displayName });
+    }
+  }
+
+  _attachPendingUrl(albumId) {
+    const pending = this.pendingUrls && this.pendingUrls.get(albumId);
+    if (!pending || this.customTracks.has(albumId)) return;
+    this.pendingUrls.delete(albumId);
+    const audioEl = new Audio(pending.url);
+    audioEl.loop = true;
+    audioEl.crossOrigin = 'anonymous';
+    audioEl.preload = 'auto';
+    const sourceNode = this.ctx.createMediaElementSource(audioEl);
+    sourceNode.connect(this.masterGain);
+    this.customTracks.set(albumId, {
+      url: pending.url,
+      filename: pending.displayName || '',
+      audioEl,
+      sourceNode,
+      isStatic: true,
+    });
+  }
+
   setCustomAudioFile(albumId, file) {
     this._ensureContext();
+    if (this.pendingUrls) this.pendingUrls.delete(albumId);
     const existing = this.customTracks.get(albumId);
     if (existing) {
       existing.audioEl.pause();
-      URL.revokeObjectURL(existing.url);
+      if (!existing.isStatic) URL.revokeObjectURL(existing.url);
     }
 
     const url = URL.createObjectURL(file);
@@ -143,6 +174,7 @@ export class CdAudioEngine {
     this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
     this.masterGain.gain.linearRampToValueAtTime(0.72, now + 0.65);
 
+    this._attachPendingUrl(album.id);
     const custom = this.customTracks.get(album.id);
     if (custom) {
       this.mode = 'file';

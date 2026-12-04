@@ -27,7 +27,7 @@ export const STUDIO_THEMES = {
     tableClearcoat: 0.16,
     tableClearcoatRoughness: 0.42,
     tableBumpScale: 0.009,
-    plinthColor: '#b89f81',
+    plinthColor: '#d8c9b3',
     grooveColor: '#6d573e',
     puckMetalColor: '#c9b48c',
     pierColor: '#e4d8c6',
@@ -61,7 +61,7 @@ export const STUDIO_THEMES = {
     tableClearcoat: 0.12,
     tableClearcoatRoughness: 0.48,
     tableBumpScale: 0.011,
-    plinthColor: '#9fa7b2',
+    plinthColor: '#bcc3cb',
     grooveColor: '#484f59',
     puckMetalColor: '#cfd6df',
     pierColor: '#d3d8df',
@@ -95,7 +95,7 @@ export const STUDIO_THEMES = {
     tableClearcoat: 0.42,
     tableClearcoatRoughness: 0.28,
     tableBumpScale: 0.012,
-    plinthColor: '#2d231c',
+    plinthColor: '#3b2f26',
     grooveColor: '#8d6c45',
     puckMetalColor: '#a8875a',
     pierColor: '#221f1d',
@@ -106,7 +106,8 @@ export const STUDIO_THEMES = {
 };
 
 export const TABLE_Y = -0.92;
-export const PLINTH_TOP_Y = -0.78; // 0.14m tall display plinth resting cleanly on TABLE_Y
+export const PLINTH_H = 0.06;
+export const PLINTH_TOP_Y = TABLE_Y + PLINTH_H; // slim display rail, only raised for the Shelf layout
 
 function loadPhotoTexture(path, isTiling = false, repeatX = 1, repeatY = 1) {
   const loader = new THREE.TextureLoader();
@@ -223,7 +224,7 @@ function createChamferedPlinthGeometry(width, height, depth) {
  * 4. Dieter-Rams minimalist machined record stabilizer weight on back-left tabletop
  * 5. Dynamic 3D angled window sunbeam SpotLight + floating 3D sunbeam dust motes
  */
-export function createListeningStage(scene) {
+export function createListeningStage(scene, options = {}) {
   const stageGroup = new THREE.Group();
   stageGroup.name = 'listening-stage';
 
@@ -247,8 +248,9 @@ export function createListeningStage(scene) {
     color: new THREE.Color('#ffffff'),
     fog: false,
   });
-  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(26.4, 14.8), wallMat);
-  wallMesh.position.set(0, 1.25, -4.85);
+  // Smaller plane = ~1.9x more texture pixels per screen pixel (the side piers hide the edges)
+  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 8.0), wallMat);
+  wallMesh.position.set(0, 1.2, -4.85);
   stageGroup.add(wallMesh);
 
   // Real 3D architectural recessed piers flanking the listening room for dramatic parallax depth
@@ -330,7 +332,9 @@ export function createListeningStage(scene) {
   // 3. SCULPTURAL BEVELED 3D CD DISPLAY CONSOLE PLINTH
   // =========================================================
   const plinthGroup = new THREE.Group();
-  plinthGroup.position.set(0, TABLE_Y + 0.07, 0.22); // Top surface sits exactly at PLINTH_TOP_Y = -0.78
+  const PLINTH_SHOWN_Y = TABLE_Y + PLINTH_H * 0.5;
+  const PLINTH_HIDDEN_Y = TABLE_Y - 0.14; // sunk below the opaque tabletop = invisible
+  plinthGroup.position.set(0, PLINTH_HIDDEN_Y, 0.3);
   stageGroup.add(plinthGroup);
 
   const plinthMat = new THREE.MeshPhysicalMaterial({
@@ -344,7 +348,7 @@ export function createListeningStage(scene) {
     clearcoatRoughness: 0.34,
     envMapIntensity: 0.75,
   });
-  const plinthMesh = new THREE.Mesh(createChamferedPlinthGeometry(9.6, 0.14, 1.85), plinthMat);
+  const plinthMesh = new THREE.Mesh(createChamferedPlinthGeometry(8.6, PLINTH_H, 1.1), plinthMat);
   plinthMesh.castShadow = true;
   plinthMesh.receiveShadow = true;
   plinthGroup.add(plinthMesh);
@@ -356,14 +360,13 @@ export function createListeningStage(scene) {
     metalness: 0.72,
     envMapIntensity: 1.4,
   });
-  const mainGroove = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.012, 0.16), grooveMat);
-  mainGroove.position.set(0, 0.068, 0.12);
+  const mainGroove = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.006, 0.11), grooveMat);
+  mainGroove.position.set(0, PLINTH_H * 0.5 + 0.001, 0.0);
   mainGroove.receiveShadow = true;
   plinthGroup.add(mainGroove);
 
-  // Subtle rear brass/aluminum accent trim line along back edge of plinth
-  const trimStrip = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.008, 0.025), grooveMat);
-  trimStrip.position.set(0, 0.071, -0.72);
+  const trimStrip = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.004, 0.02), grooveMat);
+  trimStrip.position.set(0, PLINTH_H * 0.5 + 0.002, -0.44);
   plinthGroup.add(trimStrip);
 
   // Soft grounded AO contact shadow directly beneath the plinth base
@@ -373,16 +376,17 @@ export function createListeningStage(scene) {
     opacity: 0.24,
     depthWrite: false,
   });
-  const plinthAo = new THREE.Mesh(new THREE.PlaneGeometry(9.95, 2.15), plinthAoMat);
+  const plinthAo = new THREE.Mesh(new THREE.PlaneGeometry(8.9, 1.35), plinthAoMat);
   plinthAo.rotation.x = -Math.PI / 2;
-  plinthAo.position.set(0, -0.068, 0);
+  plinthAo.position.set(0, -PLINTH_H * 0.5 + 0.003, 0);
   plinthGroup.add(plinthAo);
 
   // =========================================================
   // 4. MINIMALIST MACHINED RECORD STABILIZER PUCK (SPATIAL ANCHOR)
   // =========================================================
   const puckGroup = new THREE.Group();
-  puckGroup.position.set(-3.45, TABLE_Y, -1.78);
+  const PUCK_HIDDEN_Y = TABLE_Y - 0.32;
+  puckGroup.position.set(-2.7, TABLE_Y, -2.5);
   stageGroup.add(puckGroup);
 
   const puckMetalMat = new THREE.MeshStandardMaterial({
@@ -443,7 +447,7 @@ export function createListeningStage(scene) {
   const sunSpotLight = new THREE.SpotLight('#ffefd4', 26, 26, 0.58, 0.72, 1.35);
   sunSpotLight.position.set(5.4, 5.5, 4.4);
   sunSpotLight.target.position.set(-0.4, -0.45, -0.2);
-  sunSpotLight.castShadow = true;
+  sunSpotLight.castShadow = !options.lowPower;
   sunSpotLight.shadow.mapSize.set(2048, 2048);
   sunSpotLight.shadow.bias = -0.0004;
   sunSpotLight.shadow.radius = 4;
@@ -544,7 +548,7 @@ export function createListeningStage(scene) {
   });
   const contactShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.25), contactMat);
   contactShadowMesh.rotation.x = -Math.PI / 2;
-  contactShadowMesh.position.set(0, PLINTH_TOP_Y + 0.008, 0.45);
+  contactShadowMesh.position.set(0, TABLE_Y + 0.006, 0.45);
   stageGroup.add(contactShadowMesh);
 
   // Restrained Architectural Wall Stencil Watermark
@@ -599,7 +603,8 @@ export function createListeningStage(scene) {
   let baseShadowOpacity = 0.22;
   let targetShadowPlaneOpacity = 0.22;
 
-  let targetPlinthZ = 0.22;
+  let targetPlinthY = PLINTH_HIDDEN_Y;
+  let targetPuckY = TABLE_Y;
   let targetContactX = 0;
   let targetContactZ = 0.45;
   let targetContactScaleX = 1.0;
@@ -660,8 +665,14 @@ export function createListeningStage(scene) {
 
   function setMoodAccent() {}
 
-  function setPlinthOffsetZ(z) {
-    targetPlinthZ = z;
+  function setPlinthOffsetZ() {}
+
+  function setPlinthVisible(visible) {
+    targetPlinthY = visible ? PLINTH_SHOWN_Y : PLINTH_HIDDEN_Y;
+  }
+
+  function setPropsVisible(visible) {
+    targetPuckY = visible ? TABLE_Y : PUCK_HIDDEN_Y;
   }
 
   function setHeroContactShadow(x, z, widthScale, opacity) {
@@ -696,7 +707,8 @@ export function createListeningStage(scene) {
     const factor = 1 - Math.exp(-3.8 * dt);
     const fastFactor = 1 - Math.exp(-7.2 * dt);
 
-    plinthGroup.position.z = THREE.MathUtils.lerp(plinthGroup.position.z, targetPlinthZ, factor);
+    plinthGroup.position.y = THREE.MathUtils.lerp(plinthGroup.position.y, targetPlinthY, fastFactor);
+    puckGroup.position.y = THREE.MathUtils.lerp(puckGroup.position.y, targetPuckY, fastFactor);
 
     contactShadowMesh.position.x = THREE.MathUtils.lerp(
       contactShadowMesh.position.x,
@@ -755,6 +767,8 @@ export function createListeningStage(scene) {
     applyTheme,
     setMoodAccent,
     setPlinthOffsetZ,
+    setPlinthVisible,
+    setPropsVisible,
     setHeroContactShadow,
     setWatermarkMonth,
     update,

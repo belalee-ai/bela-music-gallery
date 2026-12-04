@@ -17,6 +17,28 @@ npm install
 npm run dev
 ```
 
+## 换成自己的封面 / 音乐 / 文案
+
+1. 把封面放进 `public/covers/`（例如 `01.jpg` … `12.jpg`，正方形最好，1000px 左右即可）。
+2. 把音频放进 `public/audio/`（例如 `01.mp3`）。
+3. 打开 `public/media.json`，在对应月份填上路径和文案：
+
+```json
+"01": {
+  "cover": "covers/01.jpg",
+  "audio": "audio/01.mp3",
+  "title": "专辑或歌名",
+  "artist": "歌手",
+  "trackTitle": "曲名",
+  "memoryQuote": "这个月的一句回忆",
+  "chorusStartSec": 45
+}
+```
+
+留空的字段会继续用默认内容。推送后所有访客都能看到。
+
+> 注意：仓库是公开的，放进 `public/audio/` 的音频任何人都能下载。正版歌曲建议只放 30 秒以内的片段。
+
 ## 生产构建
 
 ```bash
