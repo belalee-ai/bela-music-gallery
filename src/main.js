@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ALBUMS as DEFAULT_ALBUMS } from './albums.js';
 import { createPolycarbonateMaps } from './materials/cdTextures.js';
 import { createSharedCaseResources, createCdCase } from './geometry/jewelCase.js';
@@ -117,6 +121,25 @@ scene.add(ambientLight);
 
 const listeningStage = createListeningStage(scene);
 
+// Post-Processing Pipeline: High-threshold Selective Bloom for Leica-style specular edge glints
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
+
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.16, // subtle selective strength
+  0.42, // tight optical radius
+  0.93 // high threshold: only razor specular pinpoints & rainbow highlights glow
+);
+composer.addPass(bloomPass);
+
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
 const envCache = {};
 function getEnvForTheme(themeId) {
   if (!envCache[themeId]) {
@@ -132,7 +155,7 @@ const polyMaps = createPolycarbonateMaps();
 const sharedResources = createSharedCaseResources(polyMaps);
 
 const casesGroup = new THREE.Group();
-casesGroup.position.y = 0.08;
+casesGroup.position.y = 0.0;
 scene.add(casesGroup);
 
 const cdCases = albums.map((album, idx) => {
@@ -191,6 +214,12 @@ const state = {
   downY: 0,
   lastX: 0,
   lastY: 0,
+
+  // Smooth mouse-driven 3D camera motion parallax
+  mouseNdcX: 0,
+  mouseNdcY: 0,
+  parallaxX: 0,
+  parallaxY: 0,
 
   // 3D Cursor Trail state (order[0] = newest head CD under cursor)
   trailOrder: albums.map((_, i) => i),
@@ -362,6 +391,8 @@ function applyStudioTheme(themeId) {
   ambientLight.color.set(cfg.ambientColor);
   ambientLight.intensity = cfg.ambientIntensity;
   renderer.toneMappingExposure = cfg.exposure;
+  bloomPass.strength = cfg.bloomStrength ?? 0.16;
+  bloomPass.threshold = cfg.bloomThreshold ?? 0.93;
 
   sharedResources.applyTheme(cfg.isLight);
   listeningStage.applyTheme(cfg.id);
@@ -974,6 +1005,9 @@ domEl.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  state.mouseNdcX = (e.clientX / window.innerWidth) * 2 - 1;
+  state.mouseNdcY = -(e.clientY / window.innerHeight) * 2 + 1;
+
   if (state.isPointerDown) {
     const dx = e.clientX - state.lastX;
     const dy = e.clientY - state.lastY;
@@ -1094,6 +1128,8 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.resolution.set(window.innerWidth, window.innerHeight);
 });
 
 // =========================================================
@@ -1119,6 +1155,36 @@ function animate() {
 
   const isLight = STUDIO_THEMES[state.studioTheme]?.isLight ?? true;
 
+  // Smooth damped 3D camera parallax responding organically to pointer position
+  const parallaxScaleX =
+    state.tourPhase === 'intro'
+      ? 0.0
+      : state.mode === 'inspect'
+      ? 0.18
+      : state.layout === 'trail'
+      ? 0.24
+      : 0.56;
+  const parallaxScaleY =
+    state.tourPhase === 'intro'
+      ? 0.0
+      : state.mode === 'inspect'
+      ? 0.1
+      : state.layout === 'trail'
+      ? 0.11
+      : 0.24;
+
+  state.parallaxX = damp(state.parallaxX, state.mouseNdcX * parallaxScaleX, 3.2, dt);
+  state.parallaxY = damp(state.parallaxY, state.mouseNdcY * parallaxScaleY, 3.2, dt);
+
+  // Subtle plinth depth positioning per mode so grounded layouts lock into the groove while Inspect/Trail breathe
+  if (state.mode === 'inspect') {
+    listeningStage.setPlinthOffsetZ(-0.18);
+  } else if (state.layout === 'wave' || state.layout === 'trail') {
+    listeningStage.setPlinthOffsetZ(-0.55);
+  } else {
+    listeningStage.setPlinthOffsetZ(0.22);
+  }
+
   if (state.tourPhase === 'intro') {
     const introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / 1850);
     // Apple Replay-style fast acceleration then crisp brake into Month 01
@@ -1127,11 +1193,11 @@ function animate() {
     state.targetScrollOffset = 0;
     const rushIdx = Math.max(0, Math.min(cdCases.length - 1, Math.round(state.scrollOffset)));
     listeningStage.setMoodAccent(cdCases[rushIdx].album.accent, 1.35);
-    listeningStage.setWatermarkMonth(cdCases[rushIdx].album, 0.0, 0.72, false);
+    listeningStage.setWatermarkMonth(cdCases[rushIdx].album, 0.0, 0.85, false);
     listeningStage.setHeroContactShadow(0, 0.45, 1.0, 0.0);
   } else if (state.mode === 'browse') {
     // Keep back plaster wall 100% pure & uncluttered in browse mode (zero floating vector watermark)
-    listeningStage.setWatermarkMonth(null, 0.0, 0.78, false);
+    listeningStage.setWatermarkMonth(null, 0.0, 0.85, false);
     listeningStage.setHeroContactShadow(0, 0.45, 1.0, 0.0);
     backLight.color.lerp(baseBackLightColor, 1 - Math.exp(-3.0 * dt));
   } else if (state.mode === 'inspect' && state.selectedIndex >= 0) {
@@ -1140,41 +1206,45 @@ function animate() {
     // Subtle natural bounce-light tint rather than loud neon tint
     moodLightTarget.copy(baseBackLightColor).lerp(new THREE.Color(heroCd.album.accent), isLight ? 0.12 : 0.22);
     backLight.color.lerp(moodLightTarget, 1 - Math.exp(-3.2 * dt));
-    // Anchor hero contact shadow cleanly beneath the case (widens naturally as lid swings 180°)
+    // Anchor hero contact shadow cleanly beneath the lifted case atop the plinth
     listeningStage.setHeroContactShadow(
       heroCd.currentPos.x,
       heroCd.currentPos.z,
       1.0 + heroOpen * 0.78,
-      0.92 - Math.min(0.45, Math.abs(state.inspectRotX) * 0.8)
+      0.86 - Math.min(0.45, Math.abs(state.inspectRotX) * 0.8)
     );
   }
-  listeningStage.update(dt);
+  listeningStage.update(dt, elapsed);
 
   const narrowBoost = Math.max(1.0, 1.32 / Math.max(0.55, camera.aspect));
   const editorOffsetX = state.isEditorOpen && window.innerWidth > 900 ? 0.56 : 0;
 
   if (state.tourPhase === 'intro') {
     const introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / 1850);
-    tempTargetCamPos.set(0, 0.14, THREE.MathUtils.lerp(6.8, 4.7, introFrac) * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(0, 0.22, THREE.MathUtils.lerp(6.8, 4.7, introFrac) * Math.min(narrowBoost, 1.15));
   } else if (state.mode === 'inspect') {
     const openZoom = state.isLidOpen ? 4.85 * narrowBoost : 3.65 * Math.min(narrowBoost, 1.25);
-    tempTargetCamPos.set(editorOffsetX, 0.16, openZoom);
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, openZoom);
   } else if (state.layout === 'trail') {
-    tempTargetCamPos.set(editorOffsetX, 0.18, 6.2 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.26 + state.parallaxY, 6.2 * Math.min(narrowBoost, 1.15));
   } else if (state.layout === 'arc') {
-    tempTargetCamPos.set(editorOffsetX, 0.24, 5.2 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.34 + state.parallaxY, 5.25 * Math.min(narrowBoost, 1.2));
   } else if (state.layout === 'shelf') {
-    tempTargetCamPos.set(editorOffsetX, 0.2, 5.5 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.32 + state.parallaxY, 5.45 * Math.min(narrowBoost, 1.2));
   } else if (state.layout === 'wave') {
-    tempTargetCamPos.set(editorOffsetX, 0.16, 5.9 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, 5.9 * Math.min(narrowBoost, 1.15));
   } else {
-    tempTargetCamPos.set(0.12 + editorOffsetX, 0.24, 5.7 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(0.18 + editorOffsetX + state.parallaxX, 0.36 + state.parallaxY, 5.55 * Math.min(narrowBoost, 1.15));
   }
 
   camera.position.x = damp(camera.position.x, tempTargetCamPos.x, 5.5, dt);
   camera.position.y = damp(camera.position.y, tempTargetCamPos.y, 5.5, dt);
   camera.position.z = damp(camera.position.z, tempTargetCamPos.z, 5.5, dt);
-  camera.lookAt(editorOffsetX * 0.78, 0.04, 0);
+  camera.lookAt(
+    editorOffsetX * 0.78 + state.parallaxX * 0.16,
+    state.mode === 'inspect' ? 0.08 + state.parallaxY * 0.12 : -0.02 + state.parallaxY * 0.14,
+    0
+  );
 
   // Precompute rank map for O(1) lookup in Trail mode
   const trailRankByIdx = state.layout === 'trail' ? new Int8Array(cdCases.length) : null;
@@ -1222,7 +1292,7 @@ function animate() {
       cd.targetScale = 1.05 - Math.min(0.28, Math.abs(u) * 0.045);
     } else if (state.mode === 'inspect') {
       if (idx === state.selectedIndex) {
-        cd.targetPos.set(0, 0.06, 0.45);
+        cd.targetPos.set(0, 0.14, 0.56);
         cd.targetRot.set(state.inspectRotX, state.inspectRotY, 0, 'YXZ');
         cd.targetScale = 1.24 - openFraction * 0.16;
         cd.root.visible = true;
@@ -1301,7 +1371,7 @@ function animate() {
     progressFill.style.width = `${(fraction * 100).toFixed(2)}%`;
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 animate();

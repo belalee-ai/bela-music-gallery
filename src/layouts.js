@@ -17,20 +17,21 @@ export function computeLayoutTransform(layout, index, count, scrollOffset, hover
 
   switch (layout) {
     case 'skewed': {
-      // Diagonal receding gallery stack (bottom-left front -> top-right back)
-      pos.x = u * 0.72 + 0.15;
-      pos.y = u * 0.22 - 0.12;
-      pos.z = -u * 0.68 + 0.2;
+      // Grounded diagonal gallery lineup standing cleanly on the 3D display console plinth!
+      // Bottom of scale-1.0 CD (CASE_H/2 = 0.625) sits right at PLINTH_TOP_Y (-0.78) when y = -0.15
+      pos.x = u * 0.78 + 0.12;
+      pos.y = -0.145 + Math.max(0, u) * 0.015;
+      pos.z = -u * 0.56 + 0.24;
 
-      rot.x = 0.06;
-      rot.y = -0.52;
-      rot.z = -0.03;
+      rot.x = 0.03;
+      rot.y = -0.48;
+      rot.z = 0.0;
 
-      // Subtle hover lift up & toward viewer
-      pos.y += hoverAmount * 0.22;
-      pos.z += hoverAmount * 0.22;
-      rot.y += hoverAmount * 0.12;
-      scale = 1.0 + hoverAmount * 0.035;
+      // Physically lifts UP out of the display groove when hovered!
+      pos.y += hoverAmount * 0.24;
+      pos.z += hoverAmount * 0.26;
+      rot.y += hoverAmount * 0.16;
+      scale = 1.0 + hoverAmount * 0.04;
       break;
     }
 
@@ -56,43 +57,42 @@ export function computeLayoutTransform(layout, index, count, scrollOffset, hover
     }
 
     case 'shelf': {
-      // Upright record-store shelf showing weathered vertical paper spines
+      // Upright record-store shelf standing squarely in the physical 3D console groove
       const spreadX = u * 0.66 + Math.sign(u) * Math.min(Math.abs(u), 1) * 0.14;
       pos.x = spreadX;
-      pos.y = -0.06;
-      pos.z = -Math.abs(u) * 0.32 + 0.55;
+      pos.y = -0.105;
+      pos.z = -Math.abs(u) * 0.16 + 0.34;
 
       // Center CD stands dead-on showing its vertical spine; flanking CDs fan subtly
-      const fanAngle = Math.tanh(u * 0.62) * 0.56;
+      const fanAngle = Math.tanh(u * 0.62) * 0.52;
       rot.x = 0.0;
       rot.y = Math.PI * 0.5 + fanAngle;
       rot.z = 0.0;
 
-      // Hover slides the album forward off the shelf
-      pos.z += hoverAmount * 0.46;
-      pos.y += hoverAmount * 0.06;
+      // Hover slides the album cleanly up & forward off the rail
+      pos.z += hoverAmount * 0.44;
+      pos.y += hoverAmount * 0.14;
       rot.y -= Math.sign(u || 1) * hoverAmount * 0.12;
-      scale = 1.08 - Math.min(Math.abs(u), 3.5) * 0.03 + hoverAmount * 0.04;
+      scale = 1.08 - Math.min(Math.abs(u), 3.5) * 0.025 + hoverAmount * 0.04;
       break;
     }
 
     case 'arc':
     default: {
-      // Wide curved panoramic showcase arc
-      const angle = u * 0.36;
-      const radius = 4.6;
+      // Wide curved panoramic showcase arc anchored cleanly above the wooden tabletop
+      const angle = u * 0.35;
+      const radius = 4.5;
       pos.x = Math.sin(angle) * radius;
-      pos.y = -0.05 + Math.cos(angle) * 0.14 - 0.14;
-      pos.z = (Math.cos(angle) - 1.0) * radius + 0.65;
+      pos.y = -0.125;
+      pos.z = (Math.cos(angle) - 1.0) * radius + 0.42;
 
-      rot.x = -0.08;
+      rot.x = -0.04;
       rot.y = -angle * 0.92;
-      rot.z = -0.05 * Math.sin(angle);
+      rot.z = -0.03 * Math.sin(angle);
 
-      // Gentle breathing + hover pop forward
-      pos.y += hoverAmount * 0.14;
+      pos.y += hoverAmount * 0.2;
       pos.z += hoverAmount * 0.34;
-      scale = 1.08 - Math.min(Math.abs(u), 2.5) * 0.04 + hoverAmount * 0.05;
+      scale = 1.06 - Math.min(Math.abs(u), 2.5) * 0.035 + hoverAmount * 0.05;
       break;
     }
   }
