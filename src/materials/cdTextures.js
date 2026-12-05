@@ -914,13 +914,13 @@ export function createBookletCardTexture(album) {
   ctx.textBaseline = 'top';
   ctx.fillText(album.monthNum || '01', 90, 114);
 
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.42)';
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.62)';
   ctx.font = '500 22px "SF Mono", Menlo, monospace';
   ctx.fillText(`${album.monthShort || 'JAN'}  ${album.year}`, 96, 256);
 
   // Top-right: Quiet Chinese month + single keyword (no boxed pill clutter)
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.45)';
+  ctx.fillStyle = 'rgba(29, 27, 25, 0.66)';
   ctx.font = '400 24px "PingFang SC", sans-serif';
   ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134);
 
@@ -939,30 +939,30 @@ export function createBookletCardTexture(album) {
   });
 
   // Subtle single hairline above footer
-  ctx.strokeStyle = 'rgba(29, 27, 25, 0.12)';
+  ctx.strokeStyle = 'rgba(29, 27, 25, 0.18)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(96, size - 168);
   ctx.lineTo(size - 96, size - 168);
   ctx.stroke();
 
-  // Footer left: Clean single-line Title & Artist
-  ctx.fillStyle = '#1b1917';
-  ctx.font = '600 28px "Helvetica Neue", "PingFang SC", sans-serif';
-  ctx.fillText(album.title, 96, size - 138);
+  // Footer left: Clean single-line Title & Artist (high-legibility letterpress contrast)
+  ctx.fillStyle = '#181614';
+  ctx.font = '600 30px "Helvetica Neue", "PingFang SC", sans-serif';
+  ctx.fillText(album.title, 96, size - 140);
 
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.5)';
-  ctx.font = '400 22px "Helvetica Neue", "PingFang SC", sans-serif';
+  ctx.fillStyle = 'rgba(24, 22, 20, 0.72)';
+  ctx.font = '400 23px "Helvetica Neue", "PingFang SC", sans-serif';
   ctx.fillText(album.artist, 96, size - 98);
 
   // Footer right: Quiet minimal play count & peak hour
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.55)';
-  ctx.font = '500 22px "SF Mono", "PingFang SC", monospace';
-  ctx.fillText(`${album.playCount || 48}×`, size - 96, size - 134);
+  ctx.fillStyle = 'rgba(24, 22, 20, 0.78)';
+  ctx.font = '500 23px "SF Mono", "PingFang SC", monospace';
+  ctx.fillText(`${album.playCount || 48}×`, size - 96, size - 136);
 
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.38)';
-  ctx.font = '400 20px "PingFang SC", sans-serif';
+  ctx.fillStyle = 'rgba(24, 22, 20, 0.58)';
+  ctx.font = '400 21px "PingFang SC", sans-serif';
   ctx.fillText(album.peakHour || '深夜', size - 96, size - 98);
 
   const tex = new THREE.CanvasTexture(canvas);

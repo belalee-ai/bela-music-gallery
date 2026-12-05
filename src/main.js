@@ -9,6 +9,8 @@ import { createSharedCaseResources, createCdCase, loadJewelCaseModel } from './g
 import { computeLayoutTransform } from './layouts.js';
 import {
   STUDIO_THEMES,
+  TABLE_Y,
+  PLINTH_TOP_Y,
   createStudioEnvironment,
   createListeningStage,
 } from './studioEnv.js';
@@ -166,8 +168,67 @@ const casesGroup = new THREE.Group();
 casesGroup.position.y = 0.0;
 scene.add(casesGroup);
 
+// Per-Case Grounded Contact AO Shadow Texture (Inverse-Square Law physics grounding)
+function createCaseContactShadowTexture() {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1.0, 0.36);
+  const outer = ctx.createRadialGradient(0, 0, 8, 0, 0, 118);
+  outer.addColorStop(0, 'rgba(18, 13, 9, 0.54)');
+  outer.addColorStop(0.5, 'rgba(18, 13, 9, 0.22)');
+  outer.addColorStop(1, 'rgba(18, 13, 9, 0.0)');
+  ctx.fillStyle = outer;
+  ctx.beginPath();
+  ctx.arc(0, 0, 118, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1.0, 0.11);
+  const core = ctx.createRadialGradient(0, 0, 4, 0, 0, 96);
+  core.addColorStop(0, 'rgba(10, 7, 4, 0.82)');
+  core.addColorStop(0.7, 'rgba(10, 7, 4, 0.34)');
+  core.addColorStop(1, 'rgba(10, 7, 4, 0.0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, 96, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  return new THREE.CanvasTexture(c);
+}
+
+const perCaseShadowTex = createCaseContactShadowTexture();
+const perCaseShadowGeom = new THREE.PlaneGeometry(1.62, 0.56);
+const perCaseShadowsGroup = new THREE.Group();
+scene.add(perCaseShadowsGroup);
+
 const cdCases = albums.map((album, idx) => {
   const cd = createCdCase(album, idx, sharedResources);
+  cd.lidVel = 0;
+
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: perCaseShadowTex,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const shadowMesh = new THREE.Mesh(perCaseShadowGeom, shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = TABLE_Y + 0.005;
+  perCaseShadowsGroup.add(shadowMesh);
+  cd.contactShadow = shadowMesh;
+  cd.contactShadowMat = shadowMat;
+
   casesGroup.add(cd.root);
   return cd;
 });
@@ -1185,11 +1246,12 @@ function animate() {
   state.parallaxX = damp(state.parallaxX, state.mouseNdcX * parallaxScaleX, 3.2, dt);
   state.parallaxY = damp(state.parallaxY, state.mouseNdcY * parallaxScaleY, 3.2, dt);
 
-  // Display rail rises out of the table only for Shelf; the brass puck stays as a fixed scale reference
+  // Display rail rises out of the table only for Shelf; desk props sink away cleanly in Inspect
+  // so the brass stabilizer puck never creates a tangency collision with the open booklet edge
   listeningStage.setPlinthVisible(
     state.mode === 'browse' && state.layout === 'shelf' && state.tourPhase === 'idle'
   );
-  listeningStage.setPropsVisible(true);
+  listeningStage.setPropsVisible(state.mode !== 'inspect' && state.tourPhase !== 'intro');
 
   if (state.tourPhase === 'intro') {
     const introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / 1850);
@@ -1279,7 +1341,16 @@ function animate() {
     const targetHover = state.mode === 'browse' && state.hoveredIndex === idx ? 1 : 0;
     cd.hoverAmount = damp(cd.hoverAmount, targetHover, 10.0, dt);
 
-    cd.lidAngle = damp(cd.lidAngle, cd.targetLidAngle, 6.2, dt);
+    // Second-order underdamped spring-damper physics for tactile polycarbonate hinge feel
+    const springK = 74.0;
+    const dampingC = 14.8;
+    const lidAccel = (cd.targetLidAngle - cd.lidAngle) * springK - cd.lidVel * dampingC;
+    cd.lidVel += lidAccel * dt;
+    cd.lidAngle += cd.lidVel * dt;
+    if (Math.abs(cd.targetLidAngle - cd.lidAngle) < 0.001 && Math.abs(cd.lidVel) < 0.002) {
+      cd.lidAngle = cd.targetLidAngle;
+      cd.lidVel = 0;
+    }
     cd.lidPivot.rotation.y = cd.lidAngle;
 
     const openFraction = Math.abs(cd.lidAngle) / Math.PI;
@@ -1385,6 +1456,30 @@ function animate() {
     cd.root.scale.setScalar(cd.currentScale);
 
     cd.discSpinGroup.position.z = -0.002 + Math.min(1, cd.spinSpeed / 2.35) * 0.008;
+
+    // Inverse-square physical contact AO shadow directly beneath each grounded CD case
+    const surfaceY = state.layout === 'shelf' && state.mode === 'browse' ? PLINTH_TOP_Y : TABLE_Y;
+    const bottomY = cd.currentPos.y - 0.625 * cd.currentScale;
+    const heightAbove = Math.max(0, bottomY - surfaceY);
+    const showPerCaseShadow =
+      cd.root.visible &&
+      state.mode === 'browse' &&
+      state.tourPhase === 'idle' &&
+      state.layout !== 'wave' &&
+      state.layout !== 'trail';
+
+    if (showPerCaseShadow) {
+      cd.contactShadow.visible = true;
+      cd.contactShadow.position.set(cd.currentPos.x, surfaceY + 0.005, cd.currentPos.z);
+      cd.contactShadow.rotation.z = cd.currentRot.y;
+      const spread = 1.0 + heightAbove * 1.45;
+      cd.contactShadow.scale.set(cd.currentScale * spread, cd.currentScale * (1.0 + heightAbove * 2.1), 1);
+      const invSq = 1.0 / Math.pow(1.0 + heightAbove * 6.2, 2);
+      const themeMult = isLight ? 0.62 : 0.92;
+      cd.contactShadowMat.opacity = invSq * themeMult;
+    } else {
+      cd.contactShadow.visible = false;
+    }
   });
 
   if (state.mode === 'inspect' && state.isLidOpen) {
@@ -1478,7 +1573,10 @@ async function loadMediaManifest() {
         .catch(() => {});
     }
     if (entry.audio) {
-      audioEngine.registerAudioUrl(cd.album.id, `${ASSET_BASE}${entry.audio}`, entry.trackTitle || '');
+      const audioUrl = /^https?:\/\//.test(entry.audio)
+        ? entry.audio
+        : `${ASSET_BASE}${entry.audio}`;
+      audioEngine.registerAudioUrl(cd.album.id, audioUrl, entry.trackTitle || '');
     }
   });
 }

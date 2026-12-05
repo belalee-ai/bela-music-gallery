@@ -21,20 +21,23 @@ export function computeLayoutTransform(layout, index, count, scrollOffset, hover
 
   switch (layout) {
     case 'skewed': {
-      // Diagonal line of cases standing on the tabletop, receding into the room
+      // Non-linear Golden-Ratio focus curve: generous breathing room around the focal CD (u ≈ 0),
+      // compressing distant cases gracefully into architectural perspective depth
       scale = 1.0 + hoverAmount * 0.04;
-      pos.x = u * 0.74 + 0.1;
-      pos.z = -u * 0.62 + 0.3;
+      const focusX = u * 0.66 + Math.tanh(u * 0.78) * 0.28;
+      const focusZ = -(u * 0.56 + Math.tanh(u * 0.72) * 0.14) + 0.34;
+      pos.x = focusX + 0.08;
+      pos.z = focusZ;
       pos.y = TABLE_Y + HALF_H * scale;
 
       rot.x = 0.0;
-      rot.y = -0.56;
+      rot.y = -0.54 + Math.tanh(u * 0.45) * 0.06;
       rot.z = 0.0;
 
       // Lifted straight up off the table when hovered
       pos.y += hoverAmount * 0.26;
-      pos.z += hoverAmount * 0.2;
-      rot.y += hoverAmount * 0.18;
+      pos.z += hoverAmount * 0.22;
+      rot.y += hoverAmount * 0.2;
       break;
     }
 
