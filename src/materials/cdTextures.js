@@ -64,30 +64,36 @@ function drawCdCenterHardware(ctx, size) {
   const cx = size / 2;
   const cy = size / 2;
 
-  // Metallic silver clamping ring
-  const ringGrad = ctx.createRadialGradient(cx, cy, size * 0.145, cx, cy, size * 0.195);
-  ringGrad.addColorStop(0, 'rgba(180,185,195,0.88)');
-  ringGrad.addColorStop(0.35, 'rgba(235,238,244,0.92)');
-  ringGrad.addColorStop(0.7, 'rgba(130,136,148,0.86)');
-  ringGrad.addColorStop(1, 'rgba(70,74,82,0.55)');
+  // Sleek precision mirror-band clamping ring (thin & jewel-like so real album covers shine unobstructed)
+  const ringGrad = ctx.createRadialGradient(cx, cy, size * 0.126, cx, cy, size * 0.156);
+  ringGrad.addColorStop(0, 'rgba(215,220,228,0.72)');
+  ringGrad.addColorStop(0.32, 'rgba(248,250,254,0.84)');
+  ringGrad.addColorStop(0.68, 'rgba(148,154,164,0.68)');
+  ringGrad.addColorStop(1, 'rgba(40,44,52,0.34)');
 
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.188, 0, Math.PI * 2);
-  ctx.arc(cx, cy, size * 0.142, 0, Math.PI * 2, true);
+  ctx.arc(cx, cy, size * 0.156, 0, Math.PI * 2);
+  ctx.arc(cx, cy, size * 0.126, 0, Math.PI * 2, true);
   ctx.fillStyle = ringGrad;
   ctx.fill();
 
-  // Stacking ridge fine circle
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = 2;
+  // Ultra-fine laser stacking ridge hairlines
+  ctx.strokeStyle = 'rgba(255,255,255,0.58)';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.165, 0, Math.PI * 2);
+  ctx.arc(cx, cy, size * 0.141, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(20,24,30,0.28)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.156, 0, Math.PI * 2);
   ctx.stroke();
 
   // Subtle dark rim around outer disc edge
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(0,0,0,0.26)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(cx, cy, size * 0.496, 0, Math.PI * 2);
   ctx.stroke();
@@ -901,10 +907,15 @@ export function createBookletCardTexture(album) {
     ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
   }
 
-  // Whisper-thin top accent thread (3px editorial accent, not a loud banner)
+  // Whisper-thin embossed archival margin border (Japanese cotton-paper print craft)
+  ctx.strokeStyle = 'rgba(29, 27, 25, 0.08)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(46, 46, size - 92, size - 92);
+
+  // Whisper-thin top accent thread (editorial accent swatch)
   ctx.fillStyle = album.accent;
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(96, 92, 54, 5);
+  ctx.globalAlpha = 0.92;
+  ctx.fillRect(96, 92, 62, 6);
   ctx.globalAlpha = 1;
 
   // Top-left: Refined light-weight editorial month numeral + tiny uppercase month

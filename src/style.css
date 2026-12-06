@@ -4,22 +4,28 @@
   padding: 0;
 }
 
-/* Adaptive Light / Dark Gallery Tokens */
+/* Adaptive Light / Dark Gallery Liquid-Glass Tokens */
 body[data-theme="light"] {
-  --surface: rgba(255, 253, 249, 0.68);
+  --surface: rgba(255, 252, 247, 0.58);
   --surface-solid: rgba(252, 249, 244, 0.94);
-  --surface-hover: rgba(255, 255, 255, 0.9);
-  --surface-active: rgba(24, 22, 20, 0.88);
-  --surface-active-text: #ffffff;
-  --border: rgba(28, 25, 22, 0.09);
-  --border-strong: rgba(28, 25, 22, 0.2);
-  --input-bg: rgba(28, 25, 22, 0.04);
-  --text-primary: rgba(22, 20, 18, 0.9);
-  --text-secondary: rgba(28, 25, 22, 0.54);
-  --text-muted: rgba(28, 25, 22, 0.38);
-  --shadow: 0 8px 24px rgba(42, 34, 24, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --surface-hover: rgba(255, 255, 255, 0.86);
+  --surface-active: linear-gradient(180deg, #272421 0%, #171513 100%);
+  --surface-active-text: #faf7f2;
+  --border: rgba(34, 28, 22, 0.11);
+  --border-strong: rgba(34, 28, 22, 0.22);
+  --glass-highlight: rgba(255, 255, 255, 0.86);
+  --input-bg: rgba(28, 25, 22, 0.045);
+  --text-primary: rgba(20, 18, 16, 0.92);
+  --text-secondary: rgba(28, 24, 20, 0.58);
+  --text-muted: rgba(28, 24, 20, 0.42);
+  --accent-warm: #c95d3d;
+  --shadow:
+    0 12px 32px rgba(42, 32, 20, 0.11),
+    0 2px 6px rgba(42, 32, 20, 0.06),
+    inset 0 1px 0.5px var(--glass-highlight),
+    inset 0 -1px 0.5px rgba(34, 28, 22, 0.05);
   --track-bg: rgba(22, 20, 18, 0.14);
-  --track-fill: rgba(22, 20, 18, 0.78);
+  --track-fill: #1b1917;
   --page-bg: #e9e2d6;
   --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
@@ -30,21 +36,27 @@ body[data-theme="light"] {
 }
 
 body[data-theme="dark"] {
-  --surface: rgba(22, 25, 34, 0.68);
-  --surface-solid: rgba(18, 21, 29, 0.94);
-  --surface-hover: rgba(36, 40, 52, 0.88);
-  --surface-active: rgba(255, 255, 255, 0.16);
+  --surface: rgba(22, 21, 20, 0.62);
+  --surface-solid: rgba(18, 17, 16, 0.94);
+  --surface-hover: rgba(42, 39, 36, 0.85);
+  --surface-active: linear-gradient(180deg, rgba(255, 247, 236, 0.22) 0%, rgba(255, 247, 236, 0.13) 100%);
   --surface-active-text: #ffffff;
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.22);
+  --border: rgba(255, 244, 230, 0.13);
+  --border-strong: rgba(255, 244, 230, 0.24);
+  --glass-highlight: rgba(255, 248, 238, 0.18);
   --input-bg: rgba(255, 255, 255, 0.06);
-  --text-primary: rgba(245, 246, 250, 0.92);
-  --text-secondary: rgba(235, 238, 248, 0.56);
-  --text-muted: rgba(235, 238, 248, 0.38);
-  --shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --track-bg: rgba(255, 255, 255, 0.16);
-  --track-fill: rgba(255, 255, 255, 0.85);
-  --page-bg: #13161e;
+  --text-primary: rgba(248, 244, 238, 0.94);
+  --text-secondary: rgba(240, 234, 225, 0.58);
+  --text-muted: rgba(240, 234, 225, 0.4);
+  --accent-warm: #e69a68;
+  --shadow:
+    0 14px 36px rgba(0, 0, 0, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0.5px var(--glass-highlight),
+    inset 0 -1px 0.5px rgba(0, 0, 0, 0.35);
+  --track-bg: rgba(255, 248, 238, 0.16);
+  --track-fill: #f6ede0;
+  --page-bg: #131211;
   --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -106,6 +118,50 @@ body[data-theme="dark"] .film-overlay {
 }
 
 /* =========================================================
+   Minimalist Exhibition Masthead (Top-Left, Browse Mode)
+   ========================================================= */
+.gallery-masthead {
+  position: fixed;
+  top: max(22px, calc(var(--safe-top) + 14px));
+  left: max(26px, calc(var(--safe-left) + 16px));
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0.86;
+  transition: opacity 0.35s var(--ease-smooth), transform 0.35s var(--ease-smooth);
+}
+
+.gallery-masthead.hidden {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.masthead-year {
+  font-family: "Georgia", "Songti SC", "STSong", serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.masthead-rule {
+  width: 18px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.masthead-sub {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--text-secondary);
+}
+
+/* =========================================================
    Whisper-Quiet Top-Right Icon + Material Swatch Cluster
    ========================================================= */
 .minimal-top-right {
@@ -161,15 +217,15 @@ body[data-theme="dark"] .film-overlay {
 }
 
 .swatch-dot[data-studio="warm-oak"] {
-  background: #dfd2be;
+  background: radial-gradient(circle at 32% 32%, #efe4d2 0%, #cbb89d 100%);
 }
 
 .swatch-dot[data-studio="gallery-mist"] {
-  background: #cfd7e3;
+  background: radial-gradient(circle at 32% 32%, #e6ebf2 0%, #aeb8c6 100%);
 }
 
 .swatch-dot[data-studio="midnight-bar"] {
-  background: #232630;
+  background: radial-gradient(circle at 32% 32%, #4a413b 0%, #191614 100%);
 }
 
 .swatch-dot:hover {
@@ -381,7 +437,101 @@ body[data-theme="dark"] .film-overlay {
   transform: translateX(-50%) translateY(14px) scale(0.96);
 }
 
+.browse-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Kinetic Focus Album Readout (glides cleanly when switching CDs) */
+.focus-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 2px 10px;
+  max-width: min(86vw, 460px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: opacity 0.24s var(--ease-smooth), transform 0.34s var(--ease-spring);
+}
+
+.focus-readout.switching {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.focus-num {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent-warm);
+}
+
+.focus-title {
+  font-family: "Georgia", "Songti SC", "PingFang SC", serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.focus-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.focus-artist {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* Braun / Leica Precision 12-Month Index Dial */
+.index-dial {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+}
+
+.dial-tick {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 6px 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dial-tick i {
+  display: block;
+  width: 5px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: 0.55;
+  transition: width 0.36s var(--ease-spring), background 0.22s ease, opacity 0.22s ease;
+}
+
+.dial-tick:hover i {
+  opacity: 0.95;
+  width: 9px;
+}
+
+.dial-tick.active i {
+  width: 22px;
+  opacity: 1;
+  background: var(--text-primary);
+}
+
 .pill-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -389,23 +539,42 @@ body[data-theme="dark"] .film-overlay {
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
   box-shadow: var(--shadow);
 }
 
+/* Gliding Disney Spring Active Capsule behind layout buttons */
+.pill-slider {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: calc(100% - 8px);
+  width: 72px;
+  border-radius: 999px;
+  background: var(--surface-active);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.44s var(--ease-spring),
+    width 0.38s var(--ease-spring);
+}
+
 .pill-btn {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: 0.015em;
+  letter-spacing: 0.02em;
   padding: 8px 16px;
   border-radius: 999px;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.22s ease, transform 0.26s var(--ease-spring);
+  transition: color 0.22s ease, transform 0.26s var(--ease-spring);
 }
 
 .pill-btn:hover {
@@ -417,21 +586,21 @@ body[data-theme="dark"] .film-overlay {
 }
 
 .pill-btn.active {
-  background: var(--surface-active);
+  background: transparent;
   color: var(--surface-active-text);
 }
 
-/* Unified Razor-Thin Inspect & Playback Bar */
+/* Unified Precision Hardware Inspect & Playback Deck */
 .unified-bar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
   box-shadow: var(--shadow);
 }
 
@@ -535,22 +704,99 @@ body[data-theme="dark"] .film-overlay {
   display: none;
 }
 
-.hairline-progress {
-  width: 112px;
+.deck-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 152px;
+  margin: 0 8px 0 6px;
+}
+
+.deck-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1;
+}
+
+/* Live 5-Bar Acoustic EQ Visualizer */
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.eq-bars i {
+  display: block;
+  width: 2px;
   height: 3px;
-  margin: 0 6px;
+  border-radius: 2px;
+  background: var(--accent-warm);
+  transition: height 0.08s linear;
+}
+
+.deck-title {
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-primary);
+  max-width: 118px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-time {
+  margin-left: auto;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.hairline-progress {
+  position: relative;
+  width: 100%;
+  height: 3px;
   border-radius: 999px;
   background: var(--track-bg);
   cursor: pointer;
-  overflow: hidden;
+}
+
+/* Generous invisible touch hit area for easy scrubbing */
+.hairline-progress::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
 }
 
 .hairline-fill {
+  position: relative;
   width: 0%;
   height: 100%;
   border-radius: 999px;
   background: var(--track-fill);
   transition: width 0.08s linear;
+}
+
+.hairline-fill::after {
+  content: "";
+  position: absolute;
+  right: -3.5px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--track-fill);
+  transform: translateY(-50%) scale(0.75);
+  opacity: 0.7;
+  transition: transform 0.2s var(--ease-spring), opacity 0.2s ease;
+}
+
+.hairline-progress:hover .hairline-fill::after {
+  transform: translateY(-50%) scale(1.25);
+  opacity: 1;
 }
 
 /* =========================================================
@@ -1002,19 +1248,54 @@ body[data-theme="dark"] .tour-intro-year {
 
   /* Browse bottom dock: generous 44px touch height tucked cleanly into bottom safe area */
   .bottom-dock {
-    bottom: max(10px, calc(var(--safe-bottom) + 6px));
+    bottom: max(8px, calc(var(--safe-bottom) + 5px));
+  }
+
+  .gallery-masthead {
+    top: max(14px, calc(var(--safe-top) + 8px));
+    left: max(16px, calc(var(--safe-left) + 12px));
+    gap: 8px;
+  }
+
+  .masthead-year {
+    font-size: 14px;
+  }
+
+  .masthead-sub {
+    font-size: 8.5px;
+  }
+
+  .browse-dock {
+    gap: 4px;
+  }
+
+  .focus-readout {
+    padding: 0 8px;
+  }
+
+  .focus-title {
+    font-size: 12px;
+  }
+
+  .focus-artist {
+    font-size: 11px;
+  }
+
+  .index-dial {
+    height: 12px;
+    gap: 3px;
   }
 
   .pill-btn {
-    min-height: 40px;
-    padding: 8px 16px;
-    font-size: 13px;
+    min-height: 38px;
+    padding: 7px 15px;
+    font-size: 12.5px;
   }
 
   /* Inspect bottom bar trims Back & Open (moved to 48px left/right thumb orbs) for max vertical CD space */
   .unified-bar {
     padding: 4px 10px;
-    gap: 8px;
+    gap: 7px;
   }
 
   .unified-bar #btn-back,
@@ -1025,13 +1306,16 @@ body[data-theme="dark"] .tour-intro-year {
 
   .bar-icon,
   .bar-play {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .deck-meta {
+    min-width: 146px;
   }
 
   .hairline-progress {
-    width: 110px;
-    height: 5px;
+    height: 4px;
   }
 
   /* Compact two-column responsive customization drawer on short landscape screens */

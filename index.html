@@ -11,7 +11,14 @@
     <!-- Subtle 35mm optical film grain & lens vignette unifying 3D CDs + physical studio -->
     <div class="film-overlay" aria-hidden="true"></div>
 
-    <!-- Whisper-quiet top-right icon & material-swatch cluster (zero noisy text!) -->
+    <!-- Minimalist Exhibition Masthead (top-left, Browse mode) -->
+    <header id="gallery-masthead" class="gallery-masthead" aria-label="2026 Sound Archive">
+      <span class="masthead-year">2026</span>
+      <span class="masthead-rule"></span>
+      <span class="masthead-sub">BELA SOUND ARCHIVE</span>
+    </header>
+
+    <!-- Whisper-quiet top-right icon & material-swatch cluster -->
     <div class="minimal-top-right">
       <div class="swatch-group" id="theme-pills" aria-label="切换桌面材质氛围">
         <button class="swatch-dot active" data-studio="warm-oak" title="暖光唱片桌" aria-label="暖光唱片桌"></button>
@@ -93,9 +100,19 @@
       </svg>
     </button>
 
-    <!-- Browse Mode: ONE clean bottom pill (faithful to museum minimalism) -->
-    <nav id="layout-dock" class="bottom-dock" aria-label="布局切换">
+    <!-- Browse Mode: Kinetic Focus Readout + 12-Month Precision Dial + Sliding Liquid-Glass Dock -->
+    <nav id="layout-dock" class="bottom-dock browse-dock" aria-label="布局与月份切换">
+      <div class="focus-readout" id="focus-readout" aria-live="polite">
+        <span class="focus-num" id="focus-num">06</span>
+        <span class="focus-title" id="focus-title">リセット</span>
+        <span class="focus-sep">·</span>
+        <span class="focus-artist" id="focus-artist">向井太一</span>
+      </div>
+
+      <div class="index-dial" id="index-dial" aria-label="12 个月快捷刻度"></div>
+
       <div class="pill-group" id="layout-pills">
+        <span class="pill-slider" id="pill-slider" aria-hidden="true"></span>
         <button class="pill-btn active" data-layout="skewed">Skewed</button>
         <button class="pill-btn" data-layout="wave">Wave</button>
         <button class="pill-btn" data-layout="shelf">Shelf</button>
@@ -104,14 +121,14 @@
       </div>
     </nav>
 
-    <!-- Inspect / Open Mode: ONE unified razor-thin floating dock -->
+    <!-- Inspect / Open Mode: Precision Hardware Deck with Live 5-Bar Acoustic EQ -->
     <div id="inspect-dock" class="bottom-dock hidden">
       <div class="unified-bar" id="unified-bar">
         <button id="btn-back" class="bar-btn" title="返回合集 (Esc)" aria-label="返回合集">←</button>
 
         <span class="bar-sep"></span>
 
-        <!-- Compact playback controls (smoothly expanded when lid is open) -->
+        <!-- Compact playback deck (smoothly expanded when lid is open) -->
         <div id="inline-player" class="inline-player hidden">
           <button id="btn-prev-track" class="bar-icon" title="上一个月 (←)" aria-label="上一个月">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
@@ -133,8 +150,17 @@
             </svg>
           </button>
 
-          <div id="progress-track" class="hairline-progress" role="slider" aria-label="播放进度">
-            <div id="progress-fill" class="hairline-fill"></div>
+          <div class="deck-meta">
+            <div class="deck-top">
+              <span class="eq-bars" id="eq-bars" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i>
+              </span>
+              <span class="deck-title" id="deck-title">リセット</span>
+              <span class="deck-time" id="deck-time">0:00</span>
+            </div>
+            <div id="progress-track" class="hairline-progress" role="slider" aria-label="播放进度">
+              <div id="progress-fill" class="hairline-fill"></div>
+            </div>
           </div>
 
           <span class="bar-sep"></span>

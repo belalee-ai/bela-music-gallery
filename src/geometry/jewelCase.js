@@ -186,19 +186,19 @@ function applyFresnelAlpha(material, edgeAlpha, power, tintScale = 1) {
  * Shared reusable geometries & polycarbonate materials across all CD cases
  */
 export function createSharedCaseResources(polyMaps, caseModel = null) {
-  // Clear polycarbonate: reflection-only additive shading, so the lid never washes the disc
-  // into a milky haze. Real clear plastic only ADDS light (Fresnel reflections + scratches).
+  // Clear polycarbonate: reflection-only additive shading, tuned for crisp skylight glass glints
+  // without washing black album covers into a milky haze.
   const makeClearPane = (envIntensity, bumpScale) =>
     new THREE.MeshPhysicalMaterial({
       color: new THREE.Color('#000000'),
       metalness: 0.0,
-      roughness: 0.04,
+      roughness: 0.026,
       roughnessMap: polyMaps.roughnessMap,
       bumpMap: polyMaps.bumpMap,
       bumpScale,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      ior: 1.5,
+      clearcoatRoughness: 0.018,
+      ior: 1.54,
       specularIntensity: 1.0,
       envMapIntensity: envIntensity,
       transparent: true,
@@ -208,7 +208,7 @@ export function createSharedCaseResources(polyMaps, caseModel = null) {
       side: THREE.DoubleSide,
     });
 
-  const plasticPaneMat = makeClearPane(1.5, 0.0026);
+  const plasticPaneMat = makeClearPane(2.2, 0.0028);
 
   // Beveled perimeter plastic catches sharper rim reflections
   const plasticRimMat = new THREE.MeshPhysicalMaterial({
@@ -369,7 +369,7 @@ export function createSharedCaseResources(polyMaps, caseModel = null) {
     if (isLight) {
       // On bright warm/gallery rooms, crisp neutral-cool acrylic tint + slightly higher rim definition
       // makes clear jewel cases pop realistically instead of washing out
-      plasticPaneMat.envMapIntensity = 1.5;
+      plasticPaneMat.envMapIntensity = 2.2;
 
       plasticRimMat.color.set('#8f98a6');
       plasticRimMat.opacity = 0.52;
@@ -384,7 +384,7 @@ export function createSharedCaseResources(polyMaps, caseModel = null) {
 
       backPaneMat.envMapIntensity = 1.0;
 
-      heroPlasticPaneMat.envMapIntensity = 1.9;
+      heroPlasticPaneMat.envMapIntensity = 2.4;
       heroPlasticRimMat.color.set('#8f99a8');
       heroPlasticRimMat.opacity = 0.52;
       heroPlasticRimMat.envMapIntensity = 2.4;

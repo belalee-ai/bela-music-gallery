@@ -407,11 +407,23 @@ const tourIconStop = document.getElementById('tour-icon-stop');
 const tourBadge = document.getElementById('tour-badge');
 const tourBadgeText = document.getElementById('tour-badge-text');
 const tourIntro = document.getElementById('tour-intro');
+const galleryMasthead = document.getElementById('gallery-masthead');
 
 const layoutDock = document.getElementById('layout-dock');
 const inspectDock = document.getElementById('inspect-dock');
 const inlinePlayer = document.getElementById('inline-player');
 const dropOverlay = document.getElementById('drop-overlay');
+
+// Liquid-Glass Gliding Slider, Kinetic Focus Readout, 12-Month Precision Dial & Live 5-Bar EQ
+const pillSlider = document.getElementById('pill-slider');
+const focusReadout = document.getElementById('focus-readout');
+const focusNum = document.getElementById('focus-num');
+const focusTitle = document.getElementById('focus-title');
+const focusArtist = document.getElementById('focus-artist');
+const indexDialEl = document.getElementById('index-dial');
+const eqBars = Array.from(document.querySelectorAll('#eq-bars i'));
+const deckTitle = document.getElementById('deck-title');
+const deckTime = document.getElementById('deck-time');
 
 const btnSidePrev = document.getElementById('btn-side-prev');
 const btnSideNext = document.getElementById('btn-side-next');
@@ -456,6 +468,80 @@ const btnResetData = document.getElementById('btn-reset-data');
 function pad2(n) {
   return n < 10 ? `0${n}` : `${n}`;
 }
+
+function formatSec(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+// Build Braun/Leica 12-Month Precision Dial Ticks
+const dialTicks = albums.map((album, idx) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'dial-tick';
+  btn.title = `${album.monthNum} · ${album.title}`;
+  btn.setAttribute('aria-label', `${album.monthZh} ${album.title}`);
+  btn.innerHTML = '<i></i>';
+  btn.addEventListener('click', () => {
+    state.scrollVel = 0;
+    state.targetScrollOffset = idx;
+    if (state.layout === 'trail') {
+      enterInspectMode(idx);
+    }
+  });
+  if (indexDialEl) indexDialEl.appendChild(btn);
+  return btn;
+});
+
+let displayedFocusIdx = -1;
+let focusSwapTimer = null;
+
+function syncFocusReadout(idx, immediate = false) {
+  const clamped = Math.max(0, Math.min(albums.length - 1, idx));
+  if (clamped === displayedFocusIdx && !immediate) return;
+  displayedFocusIdx = clamped;
+
+  dialTicks.forEach((t, i) => t.classList.toggle('active', i === clamped));
+  const a = albums[clamped];
+  if (!a || !focusReadout) return;
+
+  const applyText = () => {
+    if (focusNum) focusNum.textContent = a.monthNum || pad2(clamped + 1);
+    if (focusTitle) focusTitle.textContent = a.trackTitle || a.title;
+    if (focusArtist) focusArtist.textContent = a.artist;
+    focusReadout.classList.remove('switching');
+  };
+
+  if (immediate) {
+    applyText();
+    return;
+  }
+
+  clearTimeout(focusSwapTimer);
+  focusReadout.classList.add('switching');
+  focusSwapTimer = setTimeout(applyText, 115);
+}
+
+function positionPillSlider() {
+  if (!pillSlider) return;
+  const activeBtn = document.querySelector('#layout-pills .pill-btn.active');
+  if (!activeBtn) return;
+  pillSlider.style.width = `${activeBtn.offsetWidth}px`;
+  pillSlider.style.transform = `translateX(${activeBtn.offsetLeft - 4}px)`;
+}
+
+function syncDeckMetadata(album) {
+  if (!album) return;
+  if (deckTitle) deckTitle.textContent = audioEngine.getTrackDisplayName(album) || album.title;
+}
+
+// Position initial gliding pill & focus caption once fonts/layout settle
+requestAnimationFrame(() => {
+  positionPillSlider();
+  syncFocusReadout(Math.round(initialScroll), true);
+});
 
 const baseBackLightColor = new THREE.Color('#ffe7cc');
 const moodLightTarget = new THREE.Color('#ffe7cc');
@@ -540,6 +626,7 @@ function setLayout(newLayout) {
   document.querySelectorAll('.pill-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.layout === newLayout);
   });
+  positionPillSlider();
 }
 
 function syncHeroOptics(heroIdx) {
@@ -583,11 +670,13 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   );
 
   layoutDock.classList.add('hidden');
+  if (galleryMasthead) galleryMasthead.classList.add('hidden');
   inspectDock.classList.remove('hidden');
   btnSidePrev.classList.remove('hidden');
   btnSideNext.classList.remove('hidden');
   if (btnThumbBack) btnThumbBack.classList.remove('hidden');
   if (btnThumbLid) btnThumbLid.classList.remove('hidden');
+  syncDeckMetadata(cd.album);
   updateLidButtonUI();
 
   if (autoOpen) {
@@ -659,6 +748,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
     state.isLidOpen = false;
   }
 
+  syncDeckMetadata(newCd.album);
   updateLidButtonUI();
   updatePlayPauseIcons();
 }
@@ -690,6 +780,8 @@ function exitInspectMode() {
   if (btnThumbBack) btnThumbBack.classList.add('hidden');
   if (btnThumbLid) btnThumbLid.classList.add('hidden');
   layoutDock.classList.remove('hidden');
+  if (galleryMasthead) galleryMasthead.classList.remove('hidden');
+  requestAnimationFrame(positionPillSlider);
   updateLidButtonUI();
 }
 
@@ -719,6 +811,7 @@ function setLidOpen(open) {
     listeningStage.setMoodAccent(cd.album.accent, 1.0);
   }
 
+  syncDeckMetadata(cd.album);
   updateLidButtonUI();
   updatePlayPauseIcons();
 }
@@ -750,6 +843,8 @@ function stopRecapTour() {
   hideTourIntro();
   if (wasIntro && state.mode === 'browse') {
     layoutDock.classList.remove('hidden');
+    if (galleryMasthead) galleryMasthead.classList.remove('hidden');
+    requestAnimationFrame(positionPillSlider);
   }
   updateTourIcon();
 }
@@ -804,6 +899,7 @@ function startRecapTour() {
   updateTourIcon();
 
   layoutDock.classList.add('hidden');
+  if (galleryMasthead) galleryMasthead.classList.add('hidden');
   tourIntro.classList.remove('exiting');
   tourIntro.classList.remove('hidden');
 
@@ -1346,6 +1442,7 @@ function handleViewportResize() {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloomPass.resolution.set(w, h);
+  positionPillSlider();
 }
 
 window.addEventListener('resize', handleViewportResize);
@@ -1442,6 +1539,14 @@ function animate() {
     listeningStage.setWatermarkMonth(null, 0.0, 0.85, false);
     listeningStage.setHeroContactShadow(0, 0.45, 1.0, 0.0);
     backLight.color.lerp(baseBackLightColor, 1 - Math.exp(-3.0 * dt));
+
+    const liveFocusIdx =
+      state.layout === 'trail'
+        ? state.trailHeadIndex
+        : state.hoveredIndex >= 0
+        ? state.hoveredIndex
+        : Math.max(0, Math.min(cdCases.length - 1, Math.round(state.scrollOffset)));
+    syncFocusReadout(liveFocusIdx);
   } else if (state.mode === 'inspect' && state.selectedIndex >= 0) {
     const heroCd = cdCases[state.selectedIndex];
     const heroOpen = Math.abs(heroCd.lidAngle) / Math.PI;
@@ -1691,8 +1796,23 @@ function animate() {
   });
 
   if (state.mode === 'inspect' && state.isLidOpen) {
-    const { fraction } = audioEngine.getProgress();
+    const { fraction, current, duration } = audioEngine.getProgress();
     progressFill.style.width = `${(fraction * 100).toFixed(2)}%`;
+    if (deckTime) {
+      deckTime.textContent = `${formatSec(current)} / ${formatSec(duration)}`;
+    }
+    if (eqBars.length) {
+      const playing = audioEngine.isPlaying;
+      eqBars.forEach((bar, i) => {
+        const wave = playing
+          ? 0.25 +
+            0.75 *
+              Math.abs(Math.sin(elapsed * (5.2 + i * 1.15) + i * 1.3)) *
+              (0.48 + audioPulse * 0.85)
+          : 0.22;
+        bar.style.height = `${Math.max(2.5, Math.min(11, wave * 11)).toFixed(1)}px`;
+      });
+    }
   }
 
   composer.render();
@@ -1763,7 +1883,7 @@ async function loadMediaManifest() {
     if (!entry) return;
 
     if (!hasLocalEdits) {
-      ['title', 'artist', 'moodTag', 'playCount', 'peakHour', 'memoryQuote', 'chorusStartSec'].forEach(
+      ['title', 'artist', 'trackTitle', 'moodTag', 'playCount', 'peakHour', 'memoryQuote', 'chorusStartSec'].forEach(
         (k) => {
           if (entry[k] !== undefined && entry[k] !== '') cd.album[k] = entry[k];
         }
@@ -1786,6 +1906,13 @@ async function loadMediaManifest() {
         : `${ASSET_BASE}${entry.audio}`;
       audioEngine.registerAudioUrl(cd.album.id, audioUrl, entry.trackTitle || '');
     }
+  });
+
+  // Refresh Browse focus caption & dial tooltips with real loaded track metadata
+  syncFocusReadout(displayedFocusIdx >= 0 ? displayedFocusIdx : Math.round(state.scrollOffset), true);
+  dialTicks.forEach((t, i) => {
+    const a = albums[i];
+    if (a) t.title = `${a.monthNum} · ${a.trackTitle || a.title} — ${a.artist}`;
   });
 }
 
