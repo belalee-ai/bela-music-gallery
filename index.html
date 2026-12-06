@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>2026 · 3D CD Collection</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -53,7 +53,35 @@
       </div>
     </div>
 
-    <!-- Whisper-subtle side arrows in Inspect mode (fade in softly on hover) -->
+    <!-- Minimalist Mobile Portrait -> Landscape Orientation Guide Curtain -->
+    <div id="rotate-curtain" class="rotate-curtain" aria-hidden="true">
+      <div class="rotate-curtain-inner">
+        <div class="rotate-phone-anim" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="54" height="54" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect class="phone-body" x="19" y="10" width="26" height="44" rx="5"></rect>
+            <line class="phone-bar" x1="28" y1="48" x2="36" y2="48"></line>
+            <path class="rotate-arc" d="M51 22a19 19 0 0 1 1 18" stroke-dasharray="3 3" opacity="0.55"></path>
+            <polyline class="rotate-arc" points="55 37 52 41 48 38" opacity="0.7"></polyline>
+          </svg>
+        </div>
+        <h2 class="rotate-title">横置手机，展开 3D 唱片桌</h2>
+        <p class="rotate-sub">ROTATE TO LANDSCAPE · FULL 3D STAGE</p>
+      </div>
+      <button id="btn-portrait-continue" class="rotate-escape-btn" type="button">继续竖屏浏览</button>
+    </div>
+
+    <!-- Mobile Landscape Left/Right 48px Thumb Action Orbs (Inspect mode only) -->
+    <button id="btn-thumb-back" class="thumb-orb thumb-back hidden" title="返回合集" aria-label="返回合集">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+    </button>
+    <button id="btn-thumb-lid" class="thumb-orb thumb-lid hidden" title="开合盒盖" aria-label="开合盒盖">
+      <span id="thumb-lid-label">Open</span>
+    </button>
+
+    <!-- Whisper-subtle side arrows in Inspect mode (fade in softly on hover; 48px thumb orbs in mobile landscape) -->
     <button id="btn-side-prev" class="side-nav side-prev hidden" title="上一个月 (←)" aria-label="上一个月">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="15 18 9 12 15 6"></polyline>

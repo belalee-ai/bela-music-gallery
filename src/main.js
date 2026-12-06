@@ -279,17 +279,27 @@ const state = {
 
   isPointerDown: false,
   pointerMoved: false,
+  pointerType: 'mouse',
   downX: 0,
   downY: 0,
+  downTime: 0,
   lastX: 0,
   lastY: 0,
+  lastMoveTime: 0,
 
-  // Smooth mouse-driven 3D camera motion parallax
+  // Disney Slow-In/Out Flick Inertia & Magnetic Detent Snap
+  scrollVel: 0,
+  lastWheelAt: 0,
+  lidAnticipation: 0,
+
+  // Smooth mouse-driven 3D camera motion parallax + PC specular hover tilt
   mouseNdcX: 0,
   mouseNdcY: 0,
   parallaxX: 0,
   parallaxY: 0,
   camLookY: -0.4,
+  hoverTiltX: 0,
+  hoverTiltY: 0,
 
   // 3D Cursor Trail state (order[0] = newest head CD under cursor)
   trailOrder: albums.map((_, i) => i),
@@ -309,6 +319,12 @@ cdCases.forEach((cd) => {
   cd.trailRotX = 0;
   cd.trailRotY = 0;
   cd.trailRotZ = 0;
+  // Disney animation per-CD state (Anticipation, Parabolic Arc, Staggered Follow-Through, Disc Lift)
+  cd.anticipation = 0;
+  cd.arcProgress = 1;
+  cd.arcHeight = 0;
+  cd.staggerTimer = 0;
+  cd.discLift = 0;
 });
 
 function seedTrailRibbon() {
@@ -407,6 +423,12 @@ const btnToggleLid = document.getElementById('btn-toggle-lid');
 const lidBtnLabel = document.getElementById('lid-btn-label');
 const btnFlip = document.getElementById('btn-flip');
 
+// Mobile Landscape Handheld 48px Thumb Orbs & Portrait Escape
+const btnThumbBack = document.getElementById('btn-thumb-back');
+const btnThumbLid = document.getElementById('btn-thumb-lid');
+const thumbLidLabel = document.getElementById('thumb-lid-label');
+const btnPortraitContinue = document.getElementById('btn-portrait-continue');
+
 const btnPlayPause = document.getElementById('btn-play-pause');
 const iconPause = document.getElementById('icon-pause');
 const iconPlay = document.getElementById('icon-play');
@@ -484,19 +506,37 @@ function updateLidButtonUI() {
   if (state.isLidOpen) {
     lidBtnLabel.textContent = 'Close';
     btnToggleLid.classList.add('is-open');
+    if (thumbLidLabel) thumbLidLabel.textContent = 'Close';
+    if (btnThumbLid) btnThumbLid.classList.add('is-open');
     inlinePlayer.classList.remove('hidden');
   } else {
     lidBtnLabel.textContent = 'Open';
     btnToggleLid.classList.remove('is-open');
+    if (thumbLidLabel) thumbLidLabel.textContent = 'Open';
+    if (btnThumbLid) btnThumbLid.classList.remove('is-open');
     inlinePlayer.classList.add('hidden');
   }
 }
 
 function setLayout(newLayout) {
+  const prevLayout = state.layout;
   state.layout = newLayout;
+  state.scrollVel = 0;
+
   if (newLayout === 'trail') {
     seedTrailRibbon();
   }
+
+  // Disney Follow-Through & Overlapping Action: cascade layout morph outward from the focal CD
+  if (prevLayout !== newLayout) {
+    const focal = Math.max(0, Math.min(cdCases.length - 1, Math.round(state.targetScrollOffset)));
+    cdCases.forEach((cd, idx) => {
+      cd.staggerTimer = Math.min(0.22, Math.abs(idx - focal) * 0.02);
+      cd.arcProgress = 0;
+      cd.arcHeight = newLayout === 'trail' ? 0.14 : 0.09;
+    });
+  }
+
   document.querySelectorAll('.pill-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.layout === newLayout);
   });
@@ -510,6 +550,7 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   state.mode = 'inspect';
   state.selectedIndex = index;
   state.targetScrollOffset = index;
+  state.scrollVel = 0;
   state.isLidOpen = false;
   state.hoveredIndex = -1;
 
@@ -522,6 +563,11 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
 
   const cd = cdCases[index];
   cd.targetLidAngle = 0;
+  cd.lidVel = 0;
+  // Disney Anticipation + Parabolic Arrival Arc
+  cd.anticipation = shutterArrival ? 0.45 : 1.0;
+  cd.arcProgress = 0;
+  cd.arcHeight = shutterArrival ? 0.18 : 0.26;
   if (shutterArrival) {
     cd.currentPos.set(4.6, -0.25, -1.6);
     cd.currentRot.set(0.12, -0.72, -0.05, 'YXZ');
@@ -540,6 +586,8 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   inspectDock.classList.remove('hidden');
   btnSidePrev.classList.remove('hidden');
   btnSideNext.classList.remove('hidden');
+  if (btnThumbBack) btnThumbBack.classList.remove('hidden');
+  if (btnThumbLid) btnThumbLid.classList.remove('hidden');
   updateLidButtonUI();
 
   if (autoOpen) {
@@ -562,17 +610,21 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
 
   const newCd = cdCases[nextIdx];
   if (cinematicShutter) {
-    // Apple Replay-inspired shutter-rush arrival with elastic deceleration brake
     newCd.currentPos.set(delta * 5.6, -0.32, -1.9);
     newCd.currentRot.set(0.14, -delta * 0.82, -delta * 0.06, 'YXZ');
     newCd.currentScale = 0.68;
   } else {
-    newCd.currentPos.set(delta * 4.2, 0.08, -0.6);
-    newCd.currentRot.set(0.06, -delta * 0.35, 0, 'YXZ');
-    newCd.currentScale = 0.92;
+    newCd.currentPos.set(delta * 4.2, -0.06, -0.75);
+    newCd.currentRot.set(0.06, -delta * 0.38, 0, 'YXZ');
+    newCd.currentScale = 0.88;
   }
   newCd.lidAngle = 0;
+  newCd.lidVel = 0;
   newCd.targetLidAngle = 0;
+  // Parabolic arc handover on album switch
+  newCd.arcProgress = 0;
+  newCd.arcHeight = 0.2;
+  newCd.anticipation = 0.4;
 
   state.selectedIndex = nextIdx;
   state.targetScrollOffset = nextIdx;
@@ -595,6 +647,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
 
   if (shouldStayOpen) {
     state.isLidOpen = true;
+    state.lidAnticipation = 0.8;
     newCd.targetLidAngle = -Math.PI;
     audioEngine.playCaseClick(true);
     if (wasPlaying || forceOpen === true) {
@@ -620,7 +673,11 @@ function exitInspectMode() {
   }
 
   const cd = cdCases[state.selectedIndex];
-  if (cd) cd.targetLidAngle = 0;
+  if (cd) {
+    cd.targetLidAngle = 0;
+    cd.arcProgress = 0;
+    cd.arcHeight = 0.22;
+  }
 
   syncHeroOptics(-1);
   state.mode = 'browse';
@@ -630,6 +687,8 @@ function exitInspectMode() {
   inspectDock.classList.add('hidden');
   btnSidePrev.classList.add('hidden');
   btnSideNext.classList.add('hidden');
+  if (btnThumbBack) btnThumbBack.classList.add('hidden');
+  if (btnThumbLid) btnThumbLid.classList.add('hidden');
   layoutDock.classList.remove('hidden');
   updateLidButtonUI();
 }
@@ -638,6 +697,8 @@ function setLidOpen(open) {
   if (state.mode !== 'inspect' || state.selectedIndex < 0) return;
   const cd = cdCases[state.selectedIndex];
   state.isLidOpen = open;
+  // Crisp mechanical unlatch anticipation impulse
+  state.lidAnticipation = open ? 1.0 : 0.55;
 
   if (open) {
     cd.targetLidAngle = -Math.PI;
@@ -732,6 +793,8 @@ function startRecapTour() {
     inspectDock.classList.add('hidden');
     btnSidePrev.classList.add('hidden');
     btnSideNext.classList.add('hidden');
+    if (btnThumbBack) btnThumbBack.classList.add('hidden');
+    if (btnThumbLid) btnThumbLid.classList.add('hidden');
   }
 
   state.isTourRunning = true;
@@ -934,6 +997,23 @@ btnToggleLid.addEventListener('click', () => {
   stopRecapTour();
   setLidOpen(!state.isLidOpen);
 });
+if (btnThumbBack) {
+  btnThumbBack.addEventListener('click', () => {
+    closeEditorDrawer();
+    exitInspectMode();
+  });
+}
+if (btnThumbLid) {
+  btnThumbLid.addEventListener('click', () => {
+    stopRecapTour();
+    setLidOpen(!state.isLidOpen);
+  });
+}
+if (btnPortraitContinue) {
+  btnPortraitContinue.addEventListener('click', () => {
+    document.body.classList.add('portrait-dismissed');
+  });
+}
 btnSidePrev.addEventListener('click', () => {
   stopRecapTour();
   switchInspectAlbum(-1);
@@ -1063,14 +1143,19 @@ function getHitCaseIndex(clientX, clientY) {
 }
 
 const domEl = renderer.domElement;
+const tempProjVec = new THREE.Vector3();
 
 domEl.addEventListener('pointerdown', (e) => {
   state.isPointerDown = true;
   state.pointerMoved = false;
+  state.pointerType = e.pointerType || 'mouse';
   state.downX = e.clientX;
   state.downY = e.clientY;
+  state.downTime = performance.now();
   state.lastX = e.clientX;
   state.lastY = e.clientY;
+  state.lastMoveTime = state.downTime;
+  state.scrollVel = 0;
   container.classList.add('grabbing');
 });
 
@@ -1079,31 +1164,41 @@ window.addEventListener('pointermove', (e) => {
   state.mouseNdcY = -(e.clientY / window.innerHeight) * 2 + 1;
 
   if (state.isPointerDown) {
+    const now = performance.now();
+    const moveDt = Math.max(0.008, (now - state.lastMoveTime) / 1000);
     const dx = e.clientX - state.lastX;
     const dy = e.clientY - state.lastY;
-    if (Math.hypot(e.clientX - state.downX, e.clientY - state.downY) > 6) {
+    const moveThreshold = state.pointerType === 'touch' ? 9 : 6;
+    if (Math.hypot(e.clientX - state.downX, e.clientY - state.downY) > moveThreshold) {
       state.pointerMoved = true;
     }
 
     if (state.mode === 'inspect') {
       if (state.pointerMoved && state.isTourRunning) stopRecapTour();
-      state.targetInspectRotY += dx * 0.0085;
+      // Gentle damped orbit while dragging (keep responsive to slow inspect turns)
+      const rotSens = state.pointerType === 'touch' ? 0.0072 : 0.0085;
+      state.targetInspectRotY += dx * rotSens;
       state.targetInspectRotX = Math.max(
         -Math.PI * 0.42,
-        Math.min(Math.PI * 0.42, state.targetInspectRotX + dy * 0.0068)
+        Math.min(Math.PI * 0.42, state.targetInspectRotX + dy * 0.0062)
       );
     } else if (state.layout === 'trail' && state.tourPhase === 'idle' && !state.isEditorOpen) {
       stampCursorTrail(e.clientX, e.clientY);
     } else {
-      const scrubDelta = state.layout === 'wave' ? (-dx + dy) * 0.0055 : -dx * 0.006;
+      const sensitivity = state.pointerType === 'touch' ? 0.0072 : 0.0058;
+      const scrubDelta = state.layout === 'wave' ? (-dx + dy) * sensitivity : -dx * sensitivity;
       state.targetScrollOffset = Math.max(
-        0,
-        Math.min(cdCases.length - 1, state.targetScrollOffset + scrubDelta)
+        -0.35,
+        Math.min(cdCases.length - 0.65, state.targetScrollOffset + scrubDelta)
       );
+      // Track flick velocity for Disney Slow-Out inertial glide on release
+      const instVel = scrubDelta / moveDt;
+      state.scrollVel = THREE.MathUtils.lerp(state.scrollVel, THREE.MathUtils.clamp(instVel, -16, 16), 0.55);
     }
 
     state.lastX = e.clientX;
     state.lastY = e.clientY;
+    state.lastMoveTime = now;
     return;
   }
 
@@ -1114,8 +1209,22 @@ window.addEventListener('pointermove', (e) => {
     const hitIdx = getHitCaseIndex(e.clientX, e.clientY);
     state.hoveredIndex = hitIdx;
     container.classList.toggle('pointer', hitIdx >= 0);
+
+    // PC Specular Tilt-on-Hover: compute cursor offset relative to hovered CD's screen center
+    if (hitIdx >= 0 && e.pointerType !== 'touch') {
+      tempProjVec.copy(cdCases[hitIdx].currentPos).project(camera);
+      const relX = THREE.MathUtils.clamp((state.mouseNdcX - tempProjVec.x) * 3.8, -1, 1);
+      const relY = THREE.MathUtils.clamp((state.mouseNdcY - tempProjVec.y) * 3.8, -1, 1);
+      state.hoverTiltY = relX * 0.11;
+      state.hoverTiltX = -relY * 0.09;
+    } else {
+      state.hoverTiltX = 0;
+      state.hoverTiltY = 0;
+    }
   } else {
     container.classList.remove('pointer');
+    state.hoverTiltX = 0;
+    state.hoverTiltY = 0;
   }
 });
 
@@ -1123,6 +1232,10 @@ window.addEventListener('pointerup', (e) => {
   if (!state.isPointerDown) return;
   state.isPointerDown = false;
   container.classList.remove('grabbing');
+
+  const totalDx = e.clientX - state.downX;
+  const totalDy = e.clientY - state.downY;
+  const elapsedMs = performance.now() - state.downTime;
 
   if (!state.pointerMoved) {
     const hitIdx = getHitCaseIndex(e.clientX, e.clientY);
@@ -1134,7 +1247,36 @@ window.addEventListener('pointerup', (e) => {
         setLidOpen(!state.isLidOpen);
       }
     }
+    return;
   }
+
+  // Native Mobile / Trackpad Gestures in Inspect Mode:
+  // 1) Deliberate downward swipe -> return smoothly to Browse gallery
+  // 2) Crisp horizontal flick (touch, or while open) -> switch Prev / Next CD
+  if (state.mode === 'inspect' && !state.isEditorOpen && elapsedMs < 460) {
+    const absDx = Math.abs(totalDx);
+    const absDy = Math.abs(totalDy);
+    if (totalDy > 76 && absDy > absDx * 1.45) {
+      exitInspectMode();
+      return;
+    }
+    if ((state.pointerType === 'touch' || state.isLidOpen) && absDx > 60 && absDx > absDy * 1.65 && elapsedMs < 350) {
+      stopRecapTour();
+      switchInspectAlbum(totalDx < 0 ? 1 : -1);
+      return;
+    }
+  }
+
+  // If flick stopped moving > 110ms before release, kill residual inertia cleanly
+  if (performance.now() - state.lastMoveTime > 110) {
+    state.scrollVel = 0;
+  }
+});
+
+window.addEventListener('pointercancel', () => {
+  state.isPointerDown = false;
+  state.scrollVel = 0;
+  container.classList.remove('grabbing');
 });
 
 window.addEventListener(
@@ -1143,6 +1285,8 @@ window.addEventListener(
     if (state.isEditorOpen || state.mode !== 'browse') return;
     e.preventDefault();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    state.lastWheelAt = performance.now();
+    state.scrollVel = 0;
     state.targetScrollOffset = Math.max(
       0,
       Math.min(cdCases.length - 1, state.targetScrollOffset + delta * 0.0028)
@@ -1194,12 +1338,19 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function handleViewportResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.resolution.set(w, h);
+}
+
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => {
+  setTimeout(handleViewportResize, 120);
 });
 
 // =========================================================
@@ -1217,9 +1368,32 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.getElapsedTime();
 
-  state.scrollOffset = damp(state.scrollOffset, state.targetScrollOffset, 7.5, dt);
+  // Disney Slow-In/Out Inertial Flick Glide + Soft Magnetic Detent Snap onto nearest CD
+  if (state.mode === 'browse' && state.tourPhase === 'idle' && state.layout !== 'trail') {
+    if (!state.isPointerDown) {
+      if (Math.abs(state.scrollVel) > 0.02) {
+        state.targetScrollOffset += state.scrollVel * dt;
+        state.scrollVel *= Math.exp(-5.4 * dt);
+        // Elastic soft boundary resistance at ends [0, count - 1]
+        if (state.targetScrollOffset < 0) {
+          state.targetScrollOffset = damp(state.targetScrollOffset, 0, 14, dt);
+          state.scrollVel *= 0.65;
+        } else if (state.targetScrollOffset > cdCases.length - 1) {
+          state.targetScrollOffset = damp(state.targetScrollOffset, cdCases.length - 1, 14, dt);
+          state.scrollVel *= 0.65;
+        }
+      } else if (performance.now() - state.lastWheelAt > 150) {
+        // Magnetic detent pull toward exact integer album index
+        const nearest = Math.max(0, Math.min(cdCases.length - 1, Math.round(state.targetScrollOffset)));
+        state.targetScrollOffset = damp(state.targetScrollOffset, nearest, 5.4, dt);
+      }
+    }
+  }
+
+  state.scrollOffset = damp(state.scrollOffset, state.targetScrollOffset, 8.2, dt);
   state.inspectRotX = damp(state.inspectRotX, state.targetInspectRotX, 8.5, dt);
   state.inspectRotY = damp(state.inspectRotY, state.targetInspectRotY, 8.5, dt);
+  state.lidAnticipation = damp(state.lidAnticipation, 0, 18.0, dt);
 
   const audioPulse = audioEngine.getAudioPulse();
 
@@ -1285,24 +1459,28 @@ function animate() {
   listeningStage.update(dt, elapsed);
 
   const narrowBoost = Math.max(1.0, 1.32 / Math.max(0.55, camera.aspect));
+  const isCompactLandscape = camera.aspect > 1.72 && window.innerHeight < 540;
+  const landscapeZoom = isCompactLandscape ? 1.12 : 1.0;
   const editorOffsetX = state.isEditorOpen && window.innerWidth > 900 ? 0.56 : 0;
 
   if (state.tourPhase === 'intro') {
     const introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / 1850);
-    tempTargetCamPos.set(0, 0.22, THREE.MathUtils.lerp(6.8, 4.7, introFrac) * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(0, 0.22, THREE.MathUtils.lerp(6.8, 4.7, introFrac) * Math.min(narrowBoost, 1.15) * landscapeZoom);
   } else if (state.mode === 'inspect') {
-    const openZoom = state.isLidOpen ? 4.85 * narrowBoost : 3.65 * Math.min(narrowBoost, 1.25);
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, openZoom);
+    const openZoom = state.isLidOpen
+      ? 4.85 * narrowBoost * (isCompactLandscape ? 0.96 : 1.0)
+      : 3.65 * Math.min(narrowBoost, 1.25) * (isCompactLandscape ? 0.98 : 1.0);
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, (isCompactLandscape ? 0.14 : 0.24) + state.parallaxY, openZoom);
   } else if (state.layout === 'trail') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.26 + state.parallaxY, 6.2 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.26 + state.parallaxY, 6.2 * Math.min(narrowBoost, 1.15) * landscapeZoom);
   } else if (state.layout === 'arc') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.95 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.95 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2) * landscapeZoom);
   } else if (state.layout === 'shelf') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.55 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.55 + state.parallaxY, 5.3 * Math.min(narrowBoost, 1.2) * landscapeZoom);
   } else if (state.layout === 'wave') {
-    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, 5.9 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(editorOffsetX + state.parallaxX, 0.24 + state.parallaxY, 5.9 * Math.min(narrowBoost, 1.15) * landscapeZoom);
   } else {
-    tempTargetCamPos.set(0.18 + editorOffsetX + state.parallaxX, 1.0 + state.parallaxY, 5.55 * Math.min(narrowBoost, 1.15));
+    tempTargetCamPos.set(0.18 + editorOffsetX + state.parallaxX, 1.0 + state.parallaxY, 5.55 * Math.min(narrowBoost, 1.15) * landscapeZoom);
   }
 
   // Grounded layouts are viewed from slightly above, looking down onto the tabletop plane
@@ -1310,7 +1488,9 @@ function animate() {
     state.tourPhase === 'intro'
       ? -0.02
       : state.mode === 'inspect'
-      ? 0.08
+      ? isCompactLandscape
+        ? 0.04
+        : 0.08
       : state.layout === 'skewed'
       ? -0.4
       : state.layout === 'arc'
@@ -1341,9 +1521,9 @@ function animate() {
     const targetHover = state.mode === 'browse' && state.hoveredIndex === idx ? 1 : 0;
     cd.hoverAmount = damp(cd.hoverAmount, targetHover, 10.0, dt);
 
-    // Second-order underdamped spring-damper physics for tactile polycarbonate hinge feel
+    // Beat 1: Second-order underdamped spring-damper hinge physics
     const springK = 74.0;
-    const dampingC = 14.8;
+    const dampingC = 14.2;
     const lidAccel = (cd.targetLidAngle - cd.lidAngle) * springK - cd.lidVel * dampingC;
     cd.lidVel += lidAccel * dt;
     cd.lidAngle += cd.lidVel * dt;
@@ -1354,20 +1534,28 @@ function animate() {
     cd.lidPivot.rotation.y = cd.lidAngle;
 
     const openFraction = Math.abs(cd.lidAngle) / Math.PI;
-    cd.bookletMat.opacity = THREE.MathUtils.smoothstep(openFraction, 0.32, 0.92) * 0.98;
+    // Beat 2 (Overlapping Action): Kinfolk booklet fades in smoothly as lid passes 65°
+    cd.bookletMat.opacity = THREE.MathUtils.smoothstep(openFraction, 0.36, 0.92) * 0.98;
 
+    // Beat 3 (Secondary Action): Disc lifts off hub and begins spinning once lid clears 80°
     const shouldSpin =
       state.mode === 'inspect' &&
       state.selectedIndex === idx &&
       state.isLidOpen &&
+      openFraction > 0.45 &&
       audioEngine.isPlaying;
 
     const targetSpinSpeed = shouldSpin ? 2.35 : 0.0;
-    cd.spinSpeed = damp(cd.spinSpeed, targetSpinSpeed, shouldSpin ? 2.6 : 1.9, dt);
+    cd.spinSpeed = damp(cd.spinSpeed, targetSpinSpeed, shouldSpin ? 2.8 : 2.1, dt);
     if (cd.spinSpeed > 0.002) {
       cd.spinAngle -= cd.spinSpeed * dt;
       cd.discSpinGroup.rotation.z = cd.spinAngle;
     }
+    const targetDiscLift =
+      state.mode === 'inspect' && state.selectedIndex === idx && state.isLidOpen && openFraction > 0.45
+        ? 0.014
+        : 0.0;
+    cd.discLift = damp(cd.discLift, targetDiscLift, 5.2, dt);
 
     cd.iridescentMat.uniforms.uTime.value = elapsed;
     cd.iridescentMat.uniforms.uSpinAngle.value = cd.spinAngle;
@@ -1375,8 +1563,20 @@ function animate() {
 
     cd.bodyGroup.position.x = 0.62 * openFraction;
 
+    // Advance Disney Anticipation, Parabolic Arc & Stagger timers
+    cd.anticipation = damp(cd.anticipation, 0, 22.0, dt);
+    if (cd.arcProgress < 1) {
+      cd.arcProgress = Math.min(1, cd.arcProgress + dt * 2.15);
+    }
+    if (cd.staggerTimer > 0) {
+      cd.staggerTimer = Math.max(0, cd.staggerTimer - dt);
+    }
+
+    const arcLiftY = Math.sin(cd.arcProgress * Math.PI) * cd.arcHeight;
+    const anticipationDipY = -cd.anticipation * 0.042;
+    const anticipationScale = 1 - cd.anticipation * 0.024;
+
     if (state.tourPhase === 'intro') {
-      // Apple Replay-style compressed vertical-diagonal accordion shutter rush
       cd.root.visible = true;
       const u = idx - state.scrollOffset;
       cd.targetPos.set(u * 0.28, -u * 0.24, -Math.abs(u) * 0.42 - 0.3);
@@ -1384,9 +1584,11 @@ function animate() {
       cd.targetScale = 1.05 - Math.min(0.28, Math.abs(u) * 0.045);
     } else if (state.mode === 'inspect') {
       if (idx === state.selectedIndex) {
-        cd.targetPos.set(0, 0.14, 0.56);
-        cd.targetRot.set(state.inspectRotX, state.inspectRotY, 0, 'YXZ');
-        cd.targetScale = 1.24 - openFraction * 0.16;
+        const lidRecoilZ = -state.lidAnticipation * 0.055;
+        const lidRecoilRotY = state.lidAnticipation * 0.04;
+        cd.targetPos.set(0, (isCompactLandscape ? 0.08 : 0.14) + arcLiftY + anticipationDipY, 0.56 + lidRecoilZ);
+        cd.targetRot.set(state.inspectRotX, state.inspectRotY + lidRecoilRotY, 0, 'YXZ');
+        cd.targetScale = (1.24 - openFraction * 0.16) * anticipationScale;
         cd.root.visible = true;
       } else {
         const dir = idx < state.selectedIndex ? -1 : 1;
@@ -1400,7 +1602,6 @@ function animate() {
     } else if (state.layout === 'trail') {
       cd.root.visible = true;
       const rank = trailRankByIdx[idx];
-      // Inertial glide decay after cursor stamp
       cd.trailPos.x += cd.trailVelX * dt;
       cd.trailPos.y += cd.trailVelY * dt;
       const velDecay = Math.exp(-6.5 * dt);
@@ -1409,10 +1610,10 @@ function animate() {
 
       const floatY = Math.sin(elapsed * 1.45 + rank * 0.55) * 0.028;
       const depthZ = 0.72 - rank * 0.14 + cd.hoverAmount * 0.18;
-      cd.targetPos.set(cd.trailPos.x, cd.trailPos.y + floatY + cd.hoverAmount * 0.08, depthZ);
+      cd.targetPos.set(cd.trailPos.x, cd.trailPos.y + floatY + cd.hoverAmount * 0.08 + arcLiftY, depthZ);
       cd.targetRot.set(
-        cd.trailRotX * (1 - cd.hoverAmount * 0.7),
-        cd.trailRotY * (1 - cd.hoverAmount * 0.75),
+        cd.trailRotX * (1 - cd.hoverAmount * 0.7) + state.hoverTiltX * cd.hoverAmount,
+        cd.trailRotY * (1 - cd.hoverAmount * 0.75) + state.hoverTiltY * cd.hoverAmount,
         cd.trailRotZ * (1 - cd.hoverAmount * 0.8),
         'YXZ'
       );
@@ -1429,33 +1630,40 @@ function animate() {
         cd.album.playCount
       );
       cd.targetPos.copy(layoutT.pos);
+      cd.targetPos.y += arcLiftY + anticipationDipY;
       cd.targetRot.copy(layoutT.rot);
-      cd.targetScale = layoutT.scale;
+      // PC Specular Hover Tilt follows cursor smoothly on the hovered CD face
+      cd.targetRot.x += state.hoverTiltX * cd.hoverAmount;
+      cd.targetRot.y += state.hoverTiltY * cd.hoverAmount;
+      cd.targetScale = layoutT.scale * anticipationScale;
     }
 
-    const posLambda =
-      state.tourPhase === 'intro'
-        ? 12.0
-        : state.layout === 'trail' && state.mode === 'browse'
-        ? 10.5
-        : state.mode === 'inspect'
-        ? 7.6
-        : 6.4;
-    cd.currentPos.x = damp(cd.currentPos.x, cd.targetPos.x, posLambda, dt);
-    cd.currentPos.y = damp(cd.currentPos.y, cd.targetPos.y, posLambda, dt);
-    cd.currentPos.z = damp(cd.currentPos.z, cd.targetPos.z, posLambda, dt);
+    // Hold motion cleanly while stagger delay ticks down (Disney Overlapping Cascade)
+    if (cd.staggerTimer <= 0) {
+      const posLambda =
+        state.tourPhase === 'intro'
+          ? 12.0
+          : state.layout === 'trail' && state.mode === 'browse'
+          ? 10.5
+          : state.mode === 'inspect'
+          ? 7.8
+          : 6.8;
+      cd.currentPos.x = damp(cd.currentPos.x, cd.targetPos.x, posLambda, dt);
+      cd.currentPos.y = damp(cd.currentPos.y, cd.targetPos.y, posLambda, dt);
+      cd.currentPos.z = damp(cd.currentPos.z, cd.targetPos.z, posLambda, dt);
 
-    cd.currentRot.x = damp(cd.currentRot.x, cd.targetRot.x, posLambda, dt);
-    cd.currentRot.y = damp(cd.currentRot.y, cd.targetRot.y, posLambda, dt);
-    cd.currentRot.z = damp(cd.currentRot.z, cd.targetRot.z, posLambda, dt);
+      cd.currentRot.x = damp(cd.currentRot.x, cd.targetRot.x, posLambda, dt);
+      cd.currentRot.y = damp(cd.currentRot.y, cd.targetRot.y, posLambda, dt);
+      cd.currentRot.z = damp(cd.currentRot.z, cd.targetRot.z, posLambda, dt);
 
-    cd.currentScale = damp(cd.currentScale, cd.targetScale, posLambda, dt);
+      cd.currentScale = damp(cd.currentScale, cd.targetScale, posLambda, dt);
+    }
 
     cd.root.position.copy(cd.currentPos);
     cd.root.rotation.copy(cd.currentRot);
     cd.root.scale.setScalar(cd.currentScale);
 
-    cd.discSpinGroup.position.z = -0.002 + Math.min(1, cd.spinSpeed / 2.35) * 0.008;
+    cd.discSpinGroup.position.z = -0.002 + cd.discLift;
 
     // Inverse-square physical contact AO shadow directly beneath each grounded CD case
     const surfaceY = state.layout === 'shelf' && state.mode === 'browse' ? PLINTH_TOP_Y : TABLE_Y;

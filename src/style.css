@@ -21,6 +21,12 @@ body[data-theme="light"] {
   --track-bg: rgba(22, 20, 18, 0.14);
   --track-fill: rgba(22, 20, 18, 0.78);
   --page-bg: #e9e2d6;
+  --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 body[data-theme="dark"] {
@@ -39,17 +45,26 @@ body[data-theme="dark"] {
   --track-bg: rgba(255, 255, 255, 0.16);
   --track-fill: rgba(255, 255, 255, 0.85);
   --page-bg: #13161e;
+  --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--page-bg);
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
   transition: background 0.4s ease, color 0.3s ease;
 }
@@ -59,6 +74,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  touch-action: none;
   cursor: grab;
 }
 
@@ -94,21 +110,21 @@ body[data-theme="dark"] .film-overlay {
    ========================================================= */
 .minimal-top-right {
   position: fixed;
-  top: 22px;
-  right: 26px;
+  top: max(20px, calc(var(--safe-top) + 12px));
+  right: max(24px, calc(var(--safe-right) + 14px));
   z-index: 25;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 9px;
+  padding: 5px 10px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow);
-  opacity: 0.78;
-  transition: opacity 0.25s ease;
+  opacity: 0.84;
+  transition: opacity 0.25s ease, transform 0.28s var(--ease-spring);
 }
 
 .minimal-top-right:hover {
@@ -124,12 +140,24 @@ body[data-theme="dark"] .film-overlay {
 
 .swatch-dot {
   appearance: none;
-  width: 13px;
-  height: 13px;
+  position: relative;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   border: 1.5px solid rgba(128, 128, 128, 0.35);
   cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.24s var(--ease-spring), box-shadow 0.2s ease;
+}
+
+/* Invisible expanded touch hit area without bloating visual minimalism */
+.swatch-dot::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.swatch-dot:active {
+  transform: scale(0.86);
 }
 
 .swatch-dot[data-studio="warm-oak"] {
@@ -160,8 +188,8 @@ body[data-theme="dark"] .film-overlay {
 
 .ghost-icon-btn {
   appearance: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -170,7 +198,11 @@ body[data-theme="dark"] .film-overlay {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.24s var(--ease-spring);
+}
+
+.ghost-icon-btn:active {
+  transform: scale(0.88);
 }
 
 .ghost-icon-btn:hover {
@@ -234,8 +266,8 @@ body[data-theme="dark"] .film-overlay {
   top: 50%;
   transform: translateY(-50%);
   z-index: 22;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -245,28 +277,89 @@ body[data-theme="dark"] .film-overlay {
   color: var(--text-primary);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  opacity: 0.32;
+  box-shadow: var(--shadow);
+  opacity: 0.42;
   cursor: pointer;
-  transition: opacity 0.25s ease, transform 0.2s ease, background 0.2s ease;
+  transition: opacity 0.25s ease, transform 0.28s var(--ease-spring), background 0.2s ease;
 }
 
 .side-prev {
-  left: 26px;
+  left: max(24px, calc(var(--safe-left) + 12px));
 }
 
 .side-next {
-  right: 26px;
+  right: max(24px, calc(var(--safe-right) + 12px));
 }
 
 .side-nav:hover {
   opacity: 1;
   background: var(--surface-hover);
-  transform: translateY(-50%) scale(1.06);
+  transform: translateY(-50%) scale(1.07);
+}
+
+.side-nav:active {
+  transform: translateY(-50%) scale(0.92);
 }
 
 .side-nav.hidden {
   opacity: 0;
   pointer-events: none;
+  transform: translateY(-50%) scale(0.88);
+}
+
+/* Mobile Landscape Handheld Thumb Orbs (hidden on desktop) */
+.thumb-orb {
+  display: none;
+  position: fixed;
+  z-index: 24;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: opacity 0.28s var(--ease-smooth), transform 0.28s var(--ease-spring), background 0.2s ease;
+}
+
+.thumb-orb:active {
+  transform: scale(0.92, 0.95);
+}
+
+.thumb-orb.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.86);
+}
+
+.thumb-back {
+  width: 48px;
+  padding: 0;
+  top: max(14px, calc(var(--safe-top) + 8px));
+  left: max(14px, calc(var(--safe-left) + 10px));
+}
+
+.thumb-lid {
+  bottom: max(18px, calc(var(--safe-bottom) + 12px));
+  right: max(14px, calc(var(--safe-right) + 10px));
+  background: var(--surface-active);
+  color: var(--surface-active-text);
+  border-color: transparent;
+}
+
+.thumb-lid.is-open {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
 }
 
 /* =========================================================
@@ -275,17 +368,17 @@ body[data-theme="dark"] .film-overlay {
 .bottom-dock {
   position: fixed;
   left: 50%;
-  bottom: 26px;
+  bottom: max(22px, calc(var(--safe-bottom) + 12px));
   transform: translateX(-50%);
   z-index: 20;
-  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.35s var(--ease-smooth),
+    transform 0.38s var(--ease-spring);
 }
 
 .bottom-dock.hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-50%) translateY(12px);
+  transform: translateX(-50%) translateY(14px) scale(0.96);
 }
 
 .pill-group {
@@ -309,14 +402,18 @@ body[data-theme="dark"] .film-overlay {
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.015em;
-  padding: 7px 16px;
+  padding: 8px 16px;
   border-radius: 999px;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.2s ease;
+  transition: color 0.2s ease, background 0.22s ease, transform 0.26s var(--ease-spring);
 }
 
 .pill-btn:hover {
   color: var(--text-primary);
+}
+
+.pill-btn:active {
+  transform: scale(0.93, 0.96);
 }
 
 .pill-btn.active {
@@ -341,8 +438,8 @@ body[data-theme="dark"] .film-overlay {
 .bar-btn,
 .bar-icon {
   appearance: none;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -352,13 +449,20 @@ body[data-theme="dark"] .film-overlay {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.24s var(--ease-spring);
 }
 
 .bar-btn:hover,
 .bar-icon:hover {
   background: var(--border);
   color: var(--text-primary);
+}
+
+.bar-btn:active,
+.bar-icon:active,
+.bar-play:active,
+.bar-pill-primary:active {
+  transform: scale(0.91, 0.95);
 }
 
 .bar-sep {
@@ -745,13 +849,242 @@ body[data-theme="dark"] .tour-intro-year {
   text-transform: uppercase;
 }
 
-@media (max-width: 680px) {
+/* =========================================================
+   Minimalist Mobile Portrait -> Landscape Orientation Curtain
+   ========================================================= */
+.rotate-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px max(32px, calc(var(--safe-bottom) + 20px));
+  background: color-mix(in srgb, var(--page-bg) 86%, transparent);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s var(--ease-smooth);
+}
+
+.rotate-curtain-inner {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.rotate-phone-anim {
+  color: var(--text-primary);
+  opacity: 0.85;
+}
+
+.rotate-phone-anim svg {
+  animation: disneyRotatePhone 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+}
+
+@keyframes disneyRotatePhone {
+  0%, 16% {
+    transform: rotate(0deg) scale(1);
+  }
+  22% {
+    /* Subtle Disney anticipation dip before rotating */
+    transform: rotate(6deg) scale(0.96);
+  }
+  52%, 72% {
+    transform: rotate(-90deg) scale(1.03);
+  }
+  78% {
+    transform: rotate(-93deg) scale(1);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.rotate-title {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.rotate-sub {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+}
+
+.rotate-escape-btn {
+  position: absolute;
+  bottom: max(28px, calc(var(--safe-bottom) + 18px));
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 11px 22px;
+  min-height: 44px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.24s var(--ease-spring), color 0.2s ease, background 0.2s ease;
+}
+
+.rotate-escape-btn:active {
+  transform: scale(0.94);
+}
+
+/* Activate automatically ONLY on mobile portrait unless user chose to continue */
+@media (max-width: 760px) and (orientation: portrait) {
+  body:not(.portrait-dismissed) .rotate-curtain {
+    display: flex;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* =========================================================
+   Mobile Landscape Handheld Dual-Thumb Ergonomics (48px+ hit zones)
+   ========================================================= */
+@media ((pointer: coarse) and (orientation: landscape)), ((max-height: 520px) and (orientation: landscape)) {
   .minimal-top-right {
-    top: 14px;
-    right: 14px;
+    top: max(10px, calc(var(--safe-top) + 6px));
+    right: max(12px, calc(var(--safe-right) + 10px));
+    padding: 5px 10px;
+    gap: 8px;
+    opacity: 0.94;
+  }
+
+  .swatch-group {
+    gap: 10px;
+    padding: 0 4px;
+  }
+
+  .swatch-dot {
+    width: 17px;
+    height: 17px;
+  }
+
+  .ghost-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .tour-badge {
+    top: max(12px, calc(var(--safe-top) + 8px));
+    left: max(14px, calc(var(--safe-left) + 10px));
+  }
+
+  /* 48x48px Left & Right Thumb Navigation Orbs */
+  .side-nav {
+    width: 48px;
+    height: 48px;
+    opacity: 0.88;
+    top: 52%;
+  }
+
+  .side-prev {
+    left: max(14px, calc(var(--safe-left) + 10px));
+  }
+
+  .side-next {
+    right: max(14px, calc(var(--safe-right) + 10px));
+  }
+
+  .thumb-orb {
+    display: inline-flex;
+  }
+
+  /* Browse bottom dock: generous 44px touch height tucked cleanly into bottom safe area */
+  .bottom-dock {
+    bottom: max(10px, calc(var(--safe-bottom) + 6px));
+  }
+
+  .pill-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+
+  /* Inspect bottom bar trims Back & Open (moved to 48px left/right thumb orbs) for max vertical CD space */
+  .unified-bar {
+    padding: 4px 10px;
+    gap: 8px;
+  }
+
+  .unified-bar #btn-back,
+  .unified-bar #btn-toggle-lid,
+  .unified-bar > .bar-sep:first-of-type {
+    display: none;
+  }
+
+  .bar-icon,
+  .bar-play {
+    width: 38px;
+    height: 38px;
+  }
+
+  .hairline-progress {
+    width: 110px;
+    height: 5px;
+  }
+
+  /* Compact two-column responsive customization drawer on short landscape screens */
+  .editor-drawer {
+    top: max(10px, calc(var(--safe-top) + 6px));
+    bottom: max(10px, calc(var(--safe-bottom) + 6px));
+    right: max(10px, calc(var(--safe-right) + 6px));
+    width: min(440px, calc(100vw - 24px));
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .drawer-months {
+    grid-template-columns: repeat(12, 1fr);
+    gap: 3px;
+  }
+
+  .drawer-month-btn {
+    padding: 6px 0;
+    font-size: 10px;
+  }
+
+  .drawer-form {
+    gap: 7px;
+  }
+
+  .field-textarea {
+    min-height: 54px;
+  }
+}
+
+/* Mobile Portrait Fallback (if user taps "继续竖屏浏览") */
+@media (max-width: 680px) and (orientation: portrait) {
+  .minimal-top-right {
+    top: max(12px, calc(var(--safe-top) + 8px));
+    right: max(12px, calc(var(--safe-right) + 10px));
+  }
+  .ghost-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .pill-btn {
+    padding: 9px 12px;
+    font-size: 12px;
+    min-height: 40px;
   }
   .hairline-progress {
     width: 64px;
+  }
+  .side-nav {
+    width: 44px;
+    height: 44px;
+    opacity: 0.78;
   }
   .side-prev {
     left: 10px;
