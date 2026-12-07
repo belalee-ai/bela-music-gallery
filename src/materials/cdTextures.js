@@ -58,6 +58,59 @@ function drawPerimeterPrint(ctx, cx, cy, radius, text, color = 'rgba(255,255,255
 }
 
 /**
+ * Draws compact quantized Sharpie marker signature/doodle strokes directly onto the CD disc surface.
+ * Coordinates in handwriting.strokes are normalized integers 0..100 across the disc bounding box.
+ */
+function drawHandwritingOverlay(ctx, size, handwriting) {
+  if (!handwriting || !Array.isArray(handwriting.strokes) || handwriting.strokes.length === 0) return;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const inkColor = handwriting.color || '#1a1816';
+
+  ctx.save();
+  // Clip cleanly to the printable annular disc area (outside clamping hub, inside rim)
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.482, 0, Math.PI * 2);
+  ctx.arc(cx, cy, size * 0.168, 0, Math.PI * 2, true);
+  ctx.clip('evenodd');
+
+  ctx.strokeStyle = inkColor;
+  ctx.fillStyle = inkColor;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = Math.max(8, size * 0.0115);
+
+  handwriting.strokes.forEach((stroke) => {
+    if (!Array.isArray(stroke) || stroke.length === 0) return;
+    if (stroke.length === 1) {
+      const [px, py] = stroke[0];
+      ctx.beginPath();
+      ctx.arc((px / 100) * size, (py / 100) * size, ctx.lineWidth * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    const x0 = (stroke[0][0] / 100) * size;
+    const y0 = (stroke[0][1] / 100) * size;
+    ctx.moveTo(x0, y0);
+    for (let i = 1; i < stroke.length - 1; i++) {
+      const xc = (stroke[i][0] / 100) * size;
+      const yc = (stroke[i][1] / 100) * size;
+      const xn = (stroke[i + 1][0] / 100) * size;
+      const yn = (stroke[i + 1][1] / 100) * size;
+      ctx.quadraticCurveTo(xc, yc, (xc + xn) * 0.5, (yc + yn) * 0.5);
+    }
+    const last = stroke[stroke.length - 1];
+    ctx.lineTo((last[0] / 100) * size, (last[1] / 100) * size);
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+/**
  * Paints the authentic metallic clamping ring & clear inner hub edge
  */
 function drawCdCenterHardware(ctx, size) {
@@ -546,6 +599,100 @@ function paintAlbumArtwork(ctx, size, album, rand) {
       break;
     }
 
+    case 'gift-cotton':
+    case 'gift-vinyl':
+    case 'gift-cinema':
+    case 'gift-blush': {
+      const palettes = {
+        'gift-cotton': {
+          bg1: '#faf6ee',
+          bg2: '#eadfce',
+          fg: '#1f1b18',
+          sub: 'rgba(31,27,24,0.62)',
+          accent: '#c95d3d',
+          ring: 'rgba(31,27,24,0.14)',
+        },
+        'gift-vinyl': {
+          bg1: '#1d1c22',
+          bg2: '#0c0c10',
+          fg: '#f4ead8',
+          sub: 'rgba(244,234,216,0.62)',
+          accent: '#d9a45b',
+          ring: 'rgba(217,164,91,0.28)',
+        },
+        'gift-cinema': {
+          bg1: '#1d3c61',
+          bg2: '#0f1f36',
+          fg: '#f2f7fc',
+          sub: 'rgba(242,247,252,0.68)',
+          accent: '#7ec4e8',
+          ring: 'rgba(126,196,232,0.28)',
+        },
+        'gift-blush': {
+          bg1: '#faecef',
+          bg2: '#e7c5ce',
+          fg: '#3b2027',
+          sub: 'rgba(59,32,39,0.62)',
+          accent: '#d66882',
+          ring: 'rgba(59,32,39,0.16)',
+        },
+      };
+      const p = palettes[album.style] || palettes['gift-cotton'];
+
+      const grad = ctx.createRadialGradient(cx, cy * 0.9, size * 0.08, cx, cy, size * 0.62);
+      grad.addColorStop(0, p.bg1);
+      grad.addColorStop(1, p.bg2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      // Subtle archival concentric hairline orbits
+      ctx.strokeStyle = p.ring;
+      ctx.lineWidth = 2;
+      [0.24, 0.37, 0.42].forEach((r) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      // Small accent registration mark at top center
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(cx - 28, size * 0.145, 56, 6);
+
+      // Top micro catalog label
+      ctx.fillStyle = p.sub;
+      ctx.font = '600 22px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        (album.isReply ? 'REPLY EDITION' : album.catalog || 'SPECIAL EDITION').toUpperCase(),
+        cx,
+        size * 0.19
+      );
+
+      // Main song / gift title in upper half above the CD center hole
+      ctx.fillStyle = p.fg;
+      const titleText = album.title || 'Untitled';
+      const titleFontSize = titleText.length > 10 ? 52 : 64;
+      ctx.font = `600 ${titleFontSize}px "Songti SC", "STSong", "Noto Serif SC", Georgia, serif`;
+      const titleLines = wrapEditorialText(ctx, titleText, size * 0.66).slice(0, 2);
+      const titleBaseY = titleLines.length > 1 ? size * 0.255 : size * 0.285;
+      titleLines.forEach((line, i) => {
+        ctx.fillText(line, cx, titleBaseY + i * (titleFontSize * 1.18));
+      });
+
+      // Bottom half: artist + quiet seal/mood note below the center hole
+      ctx.fillStyle = p.fg;
+      ctx.font = '500 30px "Helvetica Neue", "PingFang SC", sans-serif';
+      ctx.fillText(album.artist || 'Mixtape', cx, size * 0.72);
+
+      if (album.moodTag) {
+        ctx.fillStyle = p.accent;
+        ctx.font = '500 23px "PingFang SC", "SF Mono", sans-serif';
+        ctx.fillText(`✦  ${album.moodTag}  ✦`, cx, size * 0.785);
+      }
+      break;
+    }
+
     case 'moon-wash':
     default: {
       // Pearl-white & silver ink-wash minimal texture (inspired by A Moon Shaped Pool)
@@ -596,10 +743,14 @@ function paintAlbumArtwork(ctx, size, album, rand) {
     cy,
     size * 0.458,
     `${album.catalog} · ${album.title} · ${album.artist.toUpperCase()} · COMPACT DISC DIGITAL AUDIO`,
-    album.style === 'moon-wash' || album.style === 'amber-sun'
+    album.style === 'moon-wash' ||
+      album.style === 'amber-sun' ||
+      album.style === 'gift-cotton' ||
+      album.style === 'gift-blush'
       ? 'rgba(20,20,24,0.52)'
       : 'rgba(255,255,255,0.55)'
   );
+  drawHandwritingOverlay(ctx, size, album.handwriting);
   drawCdCenterHardware(ctx, size);
 }
 
@@ -647,6 +798,7 @@ export function createDiscTextureFromImage(img, album) {
     `${album.catalog} · ${album.title} · ${album.artist} · COMPACT DISC DIGITAL AUDIO`,
     'rgba(255,255,255,0.65)'
   );
+  drawHandwritingOverlay(ctx, size, album.handwriting);
   drawCdCenterHardware(ctx, size);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -929,11 +1081,24 @@ export function createBookletCardTexture(album) {
   ctx.font = '500 22px "SF Mono", Menlo, monospace';
   ctx.fillText(`${album.monthShort || 'JAN'}  ${album.year}`, 96, 256);
 
-  // Top-right: Quiet Chinese month + single keyword (no boxed pill clutter)
+  // Top-right: Quiet Chinese month + single keyword (or Reply Stamp badge)
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(29, 27, 25, 0.66)';
-  ctx.font = '400 24px "PingFang SC", sans-serif';
-  ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134);
+  if (album.isReply) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(196, 82, 58, 0.72)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(size - 296, 114, 200, 48);
+    ctx.fillStyle = '#b94832';
+    ctx.font = '600 22px "SF Mono", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('回赠 · REPLY', size - 196, 138);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = 'rgba(29, 27, 25, 0.66)';
+    ctx.font = '400 24px "PingFang SC", sans-serif';
+    ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134);
+  }
 
   // Centerpiece with generous breathing air: Poetic memory quote in crisp Songti serif
   ctx.textAlign = 'left';
@@ -975,6 +1140,140 @@ export function createBookletCardTexture(album) {
   ctx.fillStyle = 'rgba(24, 22, 20, 0.58)';
   ctx.font = '400 21px "PingFang SC", sans-serif';
   ctx.fillText(album.peakHour || '深夜', size - 96, size - 98);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a translucent Japanese washi / vellum blind-box paper seal mounted on
+ * the front of a sealed gift CD jewel case. Supports optional Advent date time-lock.
+ */
+export function createBlindBoxSealTexture(album, lockInfo = null) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rand = seededRandom(hashString((album.id || 'seal') + '-washi'));
+
+  const isLocked = !!(lockInfo && lockInfo.locked);
+
+  // Translucent Japanese vellum / cotton-paper base (slight translucency lets disc tones ghost subtly)
+  const bg = ctx.createLinearGradient(0, 0, size, size);
+  bg.addColorStop(0, 'rgba(249, 244, 234, 0.94)');
+  bg.addColorStop(0.55, 'rgba(242, 235, 222, 0.95)');
+  bg.addColorStop(1, 'rgba(232, 223, 207, 0.96)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle organic Japanese mulberry washi paper fibers
+  ctx.save();
+  for (let i = 0; i < 240; i++) {
+    const fx = rand() * size;
+    const fy = rand() * size;
+    const len = 14 + rand() * 44;
+    const ang = rand() * Math.PI * 2;
+    ctx.strokeStyle = rand() > 0.45 ? 'rgba(255,255,255,0.42)' : 'rgba(130,115,96,0.12)';
+    ctx.lineWidth = 0.8 + rand() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.quadraticCurveTo(
+      fx + Math.cos(ang + 0.35) * len * 0.5,
+      fy + Math.sin(ang + 0.35) * len * 0.5,
+      fx + Math.cos(ang) * len,
+      fy + Math.sin(ang) * len
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Tactile grain
+  addSubtleGrain(ctx, size, rand, 0.036);
+
+  // Delicate outer archival frame
+  ctx.strokeStyle = 'rgba(38, 32, 26, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(42, 42, size - 84, size - 84);
+
+  // Top index stamp
+  ctx.fillStyle = 'rgba(38, 32, 26, 0.54)';
+  ctx.font = '600 22px "SF Mono", Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`${album.monthShort || 'NO.01'}  ·  ${isLocked ? 'TIME-LOCKED EDITION' : 'SEALED SOUND BOX'}`, 82, 82);
+
+  // Subtle circle silhouette ghosting the CD hidden beneath the paper
+  ctx.strokeStyle = 'rgba(38, 32, 26, 0.07)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size * 0.39, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Central horizontal obi tear-strip band
+  const bandTop = size * 0.34;
+  const bandH = size * 0.32;
+  ctx.fillStyle = isLocked ? 'rgba(229, 222, 210, 0.88)' : 'rgba(255, 252, 246, 0.88)';
+  ctx.fillRect(0, bandTop, size, bandH);
+
+  // Crisp perforated tear lines top & bottom of the band
+  ctx.save();
+  ctx.strokeStyle = isLocked ? 'rgba(65, 58, 52, 0.32)' : 'rgba(196, 86, 56, 0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.moveTo(42, bandTop);
+  ctx.lineTo(size - 42, bandTop);
+  ctx.moveTo(42, bandTop + bandH);
+  ctx.lineTo(size - 42, bandTop + bandH);
+  ctx.stroke();
+  ctx.restore();
+
+  // Terracotta / charcoal wax seal dot
+  ctx.fillStyle = isLocked ? '#4a4540' : '#c95439';
+  ctx.beginPath();
+  ctx.arc(size / 2, bandTop + 44, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Center seal headline
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (isLocked) {
+    ctx.fillStyle = '#25211d';
+    ctx.font = '600 48px "Songti SC", "STSong", "PingFang SC", serif';
+    ctx.fillText(`将于 ${lockInfo.dateLabel} 解锁`, size / 2, bandTop + bandH * 0.48);
+
+    ctx.fillStyle = 'rgba(37, 33, 29, 0.62)';
+    ctx.font = '400 26px "PingFang SC", sans-serif';
+    ctx.fillText(album.sealText || '还没到拆开它的那一天', size / 2, bandTop + bandH * 0.74);
+  } else {
+    const headline = album.sealText || '拆开这份声音盲盒';
+    ctx.fillStyle = '#1f1b18';
+    const fontSize = headline.length > 10 ? 44 : 54;
+    ctx.font = `600 ${fontSize}px "Songti SC", "STSong", "PingFang SC", serif`;
+    const lines = wrapEditorialText(ctx, headline, size - 180).slice(0, 2);
+    const baseY = lines.length > 1 ? bandTop + bandH * 0.44 : bandTop + bandH * 0.52;
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, size / 2, baseY + idx * (fontSize * 1.24));
+    });
+
+    ctx.fillStyle = '#b94832';
+    ctx.font = '600 21px "SF Mono", "PingFang SC", monospace';
+    ctx.fillText('PEEL TO UNSEAL  →', size / 2, bandTop + bandH * 0.84);
+  }
+
+  // Quiet bottom colophon
+  ctx.fillStyle = 'rgba(38, 32, 26, 0.44)';
+  ctx.font = '500 20px "SF Mono", Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    isLocked ? `LOCKED UNTIL ${album.unlockDate}` : 'HANDCRAFTED 3D SOUND GIFT',
+    size / 2,
+    size - 86
+  );
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

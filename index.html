@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>2026 · 3D CD Collection</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231c1917'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23f6f1e8'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body data-theme="light">
@@ -13,13 +14,30 @@
 
     <!-- Minimalist Exhibition Masthead (top-left, Browse mode) -->
     <header id="gallery-masthead" class="gallery-masthead" aria-label="2026 Sound Archive">
-      <span class="masthead-year">2026</span>
+      <span class="masthead-year" id="masthead-year">2026</span>
       <span class="masthead-rule"></span>
-      <span class="masthead-sub">BELA SOUND ARCHIVE</span>
+      <span class="masthead-sub" id="masthead-sub">BELA SOUND ARCHIVE</span>
     </header>
+
+    <!-- Quiet Gift-Mode Action Bar (ONLY shown when viewing a received #gift=... box) -->
+    <div id="gift-nav-bar" class="gift-nav-bar hidden">
+      <button id="btn-reply-disc" class="gift-pill-accent" type="button" title="回刻一张 CD 装进 TA 的礼盒">
+        ✦ 回刻一张给 TA
+      </button>
+      <button id="btn-exit-gift" class="gift-pill-subtle" type="button" title="回到 2026 原画廊">
+        原画廊
+      </button>
+    </div>
 
     <!-- Whisper-quiet top-right icon & material-swatch cluster -->
     <div class="minimal-top-right">
+      <button id="btn-open-gift-studio" class="gift-cta-pill" type="button" title="刻一盒 3D 声音盲盒送给朋友">
+        <span class="gift-cta-star">✦</span>
+        <span>刻一盒送TA</span>
+      </button>
+
+      <span class="top-divider"></span>
+
       <div class="swatch-group" id="theme-pills" aria-label="切换桌面材质氛围">
         <button class="swatch-dot active" data-studio="warm-oak" title="暖光唱片桌" aria-label="暖光唱片桌"></button>
         <button class="swatch-dot" data-studio="gallery-mist" title="银灰展厅" aria-label="银灰展厅"></button>
@@ -27,6 +45,13 @@
       </div>
 
       <span class="top-divider"></span>
+
+      <button id="btn-export-postcard" class="ghost-icon-btn" title="一键生成 9:16 胶片明信片" aria-label="导出 9:16 明信片">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+      </button>
 
       <button id="btn-tour" class="ghost-icon-btn" title="2026 年度巡演 (1月→12月)" aria-label="开始或停止年度巡演">
         <svg id="tour-icon-play" viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
@@ -261,6 +286,152 @@
         <p class="drop-sub">MP3 / WAV / M4A · JPG / PNG</p>
       </div>
     </div>
+
+    <!-- Peel-to-Unseal Tactile Strip (appears ONLY on sealed unlocked CDs in Inspect mode) -->
+    <div id="unseal-bar" class="unseal-bar hidden" role="button" tabindex="0" aria-label="划开盲盒封条并播放">
+      <div class="unseal-track" id="unseal-track">
+        <div class="unseal-fill" id="unseal-fill"></div>
+        <div class="unseal-thumb" id="unseal-thumb">→</div>
+        <span class="unseal-label" id="unseal-label">向右划开封条 · 拆封听歌</span>
+      </div>
+    </div>
+
+    <!-- Recipient Opening Envelope Curtain (shown when opening a #gift=... link) -->
+    <div id="gift-curtain" class="gift-curtain hidden" aria-modal="true" role="dialog">
+      <div class="gift-envelope-card">
+        <div class="gift-env-kicker" id="gift-env-kicker">3D SOUND GIFT BOX</div>
+        <h1 class="gift-env-to" id="gift-env-to">To 你</h1>
+        <p class="gift-env-greeting" id="gift-env-greeting">亲手为你刻了一盒 3D 唱片，掀开盒盖听见我的心意。</p>
+        <div class="gift-env-from" id="gift-env-from">From Bela</div>
+        <button id="btn-open-gift-curtain" class="gift-env-open-btn" type="button">
+          拆开礼盒 →
+        </button>
+      </div>
+    </div>
+
+    <!-- Liquid-Glass Gift Studio Modal (Create 1/3/7/12 CD Gift Box or Reply Disc) -->
+    <div id="gift-studio-backdrop" class="gs-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gs-heading">
+      <div id="gift-studio" class="gs-modal">
+        <header class="gs-header">
+          <div>
+            <h2 id="gs-heading" class="gs-title">刻一盒 3D 声音礼盒</h2>
+            <p id="gs-sub" class="gs-sub">免登录 · 搜一首歌写句悄悄话，生成专属链接送给 TA 拆盲盒</p>
+          </div>
+          <button id="gs-close" class="drawer-close" type="button" aria-label="关闭礼盒工坊">✕</button>
+        </header>
+
+        <div class="gs-body">
+          <!-- Box-level metadata (hidden in Reply mode) -->
+          <section id="gs-meta-section" class="gs-meta-section">
+            <div class="gs-meta-top">
+              <div class="gs-field-group">
+                <span class="gs-label">选择礼盒规格</span>
+                <div id="gs-count-row" class="gs-count-row"></div>
+              </div>
+              <div class="gs-field-group">
+                <span class="gs-label">桌面氛围</span>
+                <div id="gs-studio-row" class="gs-pill-row"></div>
+              </div>
+            </div>
+
+            <div class="gs-recipient-grid">
+              <div class="field-row">
+                <label class="field-label" for="gs-to">送给谁 (To)</label>
+                <input id="gs-to" class="field-input" type="text" maxlength="24" placeholder="如：小满" />
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="gs-from">你的落款 (From)</label>
+                <input id="gs-from" class="field-input" type="text" maxlength="24" placeholder="如：Bela" />
+              </div>
+              <div class="field-row gs-greeting-col">
+                <label class="field-label" for="gs-greeting">拆盒开场一句话</label>
+                <input id="gs-greeting" class="field-input" type="text" maxlength="90" placeholder="亲手为你刻了一盒 3D 唱片，掀开盒盖听见我的心意。" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Multi-disc selector strip -->
+          <div id="gs-disc-tabs" class="gs-disc-tabs hidden"></div>
+
+          <!-- Per-disc two-column workshop -->
+          <div class="gs-disc-grid">
+            <div class="gs-col">
+              <div class="field-row">
+                <label class="field-label" for="gs-search-input">♫ 搜一首正版歌曲（自动配高清封面 + 30秒原曲）</label>
+                <div class="gs-search-bar">
+                  <input id="gs-search-input" class="field-input" type="text" placeholder="搜歌名或歌手，如：晴天、宇多田光、藤井风…" />
+                  <button id="gs-search-btn" class="gs-search-btn" type="button">搜歌</button>
+                </div>
+                <div id="gs-search-results" class="gs-search-results hidden"></div>
+              </div>
+
+              <div id="gs-cover-status" class="gs-cover-status hidden"></div>
+
+              <div class="field-grid">
+                <div class="field-row">
+                  <label class="field-label" for="gs-disc-title">歌名 / 标题</label>
+                  <input id="gs-disc-title" class="field-input" type="text" maxlength="40" placeholder="输入歌名或主题" />
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="gs-disc-artist">歌手 / 副标题</label>
+                  <input id="gs-disc-artist" class="field-input" type="text" maxlength="32" placeholder="歌手名" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <span class="field-label">无图也能美 · 排印封面风格</span>
+                <div id="gs-style-row" class="gs-style-row"></div>
+              </div>
+
+              <div class="field-row">
+                <label class="field-label" for="gs-disc-quote">左页悄悄话（掀开 3D 盒盖可见）</label>
+                <textarea id="gs-disc-quote" class="field-textarea" rows="3" maxlength="120" placeholder="写一句给 TA 的话、回忆或歌词…"></textarea>
+              </div>
+            </div>
+
+            <div class="gs-col">
+              <div class="field-row">
+                <label class="field-label" for="gs-disc-seal">盲盒封条文案（留空则不封条）</label>
+                <input id="gs-disc-seal" class="field-input" type="text" maxlength="26" placeholder="如：想我时拆开" />
+                <div id="gs-seal-chips" class="gs-mini-chips"></div>
+              </div>
+
+              <div class="field-row">
+                <label class="field-label" for="gs-disc-date">倒计时解锁日期（可选 · 每日盲盒玩法）</label>
+                <input id="gs-disc-date" class="field-input" type="date" />
+              </div>
+
+              <div class="field-row">
+                <div class="gs-sign-head">
+                  <span class="field-label">盘面亲笔签名 / 小涂鸦（直接刻在 3D CD 上）</span>
+                  <div class="gs-sign-tools">
+                    <div id="gs-ink-row" class="gs-ink-row"></div>
+                    <button id="gs-sign-undo" class="gs-sign-btn" type="button">撤销</button>
+                    <button id="gs-sign-clear" class="gs-sign-btn" type="button">清空</button>
+                  </div>
+                </div>
+                <div class="gs-sign-wrap">
+                  <canvas id="gs-sign-canvas" width="210" height="210"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="gs-share-box" class="gs-share-box hidden">
+            <input id="gs-share-url" class="field-input gs-share-input" type="text" readonly />
+            <button id="gs-copy-again" class="gs-copy-btn" type="button">复制链接</button>
+          </div>
+        </div>
+
+        <footer class="gs-footer">
+          <button id="gs-generate" class="gs-btn-primary" type="button">✦ 生成并复制专属礼盒链接</button>
+          <button id="gs-preview" class="gs-btn-secondary" type="button">立即预览拆盒 →</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Subtle Floating Status Toast -->
+    <div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

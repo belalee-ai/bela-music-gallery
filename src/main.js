@@ -15,8 +15,34 @@ import {
   createListeningStage,
 } from './studioEnv.js';
 import { CdAudioEngine } from './audio/cdAudioEngine.js';
+import { parseGiftFromHash, getUnlockCountdown } from './giftCodec.js';
+import { initGiftStudio, exportArchivalPostcard, showAppToast } from './giftStudio.js';
 
 const STORAGE_KEY = 'bela-2026-cd-recap-v1';
+const activeGift = await parseGiftFromHash();
+const UNSEALED_STORAGE_KEY = activeGift ? `bela-gift-unsealed-${activeGift.id}` : '';
+
+function loadUnsealedSet() {
+  if (!UNSEALED_STORAGE_KEY) return new Set();
+  try {
+    const arr = JSON.parse(localStorage.getItem(UNSEALED_STORAGE_KEY) || '[]');
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+const unsealedIds = loadUnsealedSet();
+
+function markDiscUnsealed(albumId) {
+  if (!UNSEALED_STORAGE_KEY) return;
+  unsealedIds.add(albumId);
+  try {
+    localStorage.setItem(UNSEALED_STORAGE_KEY, JSON.stringify(Array.from(unsealedIds)));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 function loadAlbumsState() {
   const cloned = DEFAULT_ALBUMS.map((a) => ({
@@ -43,9 +69,10 @@ function loadAlbumsState() {
   return cloned;
 }
 
-const albums = loadAlbumsState();
+const albums = activeGift ? activeGift.items : loadAlbumsState();
 
 function saveAlbumsToStorage() {
+  if (activeGift) return;
   try {
     const minimal = albums.map((a) => ({
       id: a.id,
@@ -233,7 +260,11 @@ const cdCases = albums.map((album, idx) => {
   return cd;
 });
 
-const initialScroll = 5.2;
+const initialScroll = activeGift
+  ? albums.length <= 1
+    ? 0
+    : (albums.length - 1) / 2
+  : 5.2;
 cdCases.forEach((cd, idx) => {
   const t = computeLayoutTransform('skewed', idx, cdCases.length, initialScroll, 0, 0, cd.album.playCount);
   cd.currentPos.copy(t.pos);
@@ -336,7 +367,7 @@ function seedTrailRibbon() {
 
   const count = cdCases.length;
   state.trailOrder.forEach((cdIdx, rank) => {
-    const t = rank / (count - 1); // 0 = newest head (right-upper) -> 1 = tail (left-lower)
+    const t = count > 1 ? rank / (count - 1) : 0.5; // 0 = newest head (right-upper) -> 1 = tail (left-lower)
     const x = THREE.MathUtils.lerp(2.45, -2.55, t);
     const y = Math.sin(t * Math.PI * 1.45 - 0.3) * 0.72 + 0.08;
     const cd = cdCases[cdIdx];
@@ -408,6 +439,25 @@ const tourBadge = document.getElementById('tour-badge');
 const tourBadgeText = document.getElementById('tour-badge-text');
 const tourIntro = document.getElementById('tour-intro');
 const galleryMasthead = document.getElementById('gallery-masthead');
+const mastheadYear = document.getElementById('masthead-year');
+const mastheadSub = document.getElementById('masthead-sub');
+const giftNavBar = document.getElementById('gift-nav-bar');
+const btnReplyDisc = document.getElementById('btn-reply-disc');
+const btnExitGift = document.getElementById('btn-exit-gift');
+const btnOpenGiftStudio = document.getElementById('btn-open-gift-studio');
+const btnExportPostcard = document.getElementById('btn-export-postcard');
+
+// Gift Recipient Curtain & Peel-to-Unseal Strip
+const giftCurtain = document.getElementById('gift-curtain');
+const giftEnvKicker = document.getElementById('gift-env-kicker');
+const giftEnvTo = document.getElementById('gift-env-to');
+const giftEnvGreeting = document.getElementById('gift-env-greeting');
+const giftEnvFrom = document.getElementById('gift-env-from');
+const btnOpenGiftCurtain = document.getElementById('btn-open-gift-curtain');
+const unsealBar = document.getElementById('unseal-bar');
+const unsealTrack = document.getElementById('unseal-track');
+const unsealFill = document.getElementById('unseal-fill');
+const unsealThumb = document.getElementById('unseal-thumb');
 
 const layoutDock = document.getElementById('layout-dock');
 const inspectDock = document.getElementById('inspect-dock');
@@ -508,9 +558,20 @@ function syncFocusReadout(idx, immediate = false) {
   if (!a || !focusReadout) return;
 
   const applyText = () => {
+    const cd = cdCases[clamped];
+    const lock = getUnlockCountdown(a.unlockDate);
     if (focusNum) focusNum.textContent = a.monthNum || pad2(clamped + 1);
-    if (focusTitle) focusTitle.textContent = a.trackTitle || a.title;
-    if (focusArtist) focusArtist.textContent = a.artist;
+    if (cd && cd.isSealed) {
+      if (focusTitle) {
+        focusTitle.textContent = lock.locked ? `🔒 ${lock.dateLabel}解锁` : a.sealText || '声音盲盒';
+      }
+      if (focusArtist) {
+        focusArtist.textContent = lock.locked ? a.sealText || '倒计时盲盒' : '点击拆封';
+      }
+    } else {
+      if (focusTitle) focusTitle.textContent = a.trackTitle || a.title;
+      if (focusArtist) focusArtist.textContent = a.artist;
+    }
     focusReadout.classList.remove('switching');
   };
 
@@ -576,7 +637,51 @@ function applyStudioTheme(themeId) {
   listeningStage.applyTheme(cfg.id);
 }
 
-applyStudioTheme('warm-oak');
+applyStudioTheme(activeGift ? activeGift.studio : 'warm-oak');
+
+function syncUnsealBar() {
+  if (!unsealBar) return;
+  if (state.mode !== 'inspect' || state.selectedIndex < 0) {
+    unsealBar.classList.add('hidden');
+    return;
+  }
+  const cd = cdCases[state.selectedIndex];
+  if (!cd) {
+    unsealBar.classList.add('hidden');
+    return;
+  }
+  const lock = getUnlockCountdown(cd.album.unlockDate);
+  if (cd.isSealed && !lock.locked) {
+    unsealBar.classList.remove('hidden');
+    if (unsealFill) unsealFill.style.width = '0%';
+    if (unsealThumb) unsealThumb.style.transform = 'translateX(0px)';
+  } else {
+    unsealBar.classList.add('hidden');
+  }
+}
+
+function triggerUnseal(cd) {
+  if (!cd || !cd.isSealed) return;
+  const lock = getUnlockCountdown(cd.album.unlockDate);
+  if (lock.locked) {
+    cd.lockShake = 1.0;
+    audioEngine.playLockedLatch();
+    showAppToast(`🔒 ${lock.label}`);
+    return;
+  }
+  cd.isSealed = false;
+  cd.sealPeeling = true;
+  markDiscUnsealed(cd.album.id);
+  audioEngine.playPaperTear();
+  if (unsealBar) unsealBar.classList.add('hidden');
+  syncFocusReadout(cd.index, true);
+  updateLidButtonUI();
+  setTimeout(() => {
+    if (state.mode === 'inspect' && cdCases[state.selectedIndex] === cd) {
+      setLidOpen(true);
+    }
+  }, 190);
+}
 
 function updatePlayPauseIcons() {
   if (audioEngine.isPlaying) {
@@ -589,12 +694,27 @@ function updatePlayPauseIcons() {
 }
 
 function updateLidButtonUI() {
+  const curCd = state.selectedIndex >= 0 ? cdCases[state.selectedIndex] : null;
+  const lock = curCd ? getUnlockCountdown(curCd.album.unlockDate) : { locked: false };
+
   if (state.isLidOpen) {
     lidBtnLabel.textContent = 'Close';
     btnToggleLid.classList.add('is-open');
     if (thumbLidLabel) thumbLidLabel.textContent = 'Close';
     if (btnThumbLid) btnThumbLid.classList.add('is-open');
     inlinePlayer.classList.remove('hidden');
+  } else if (curCd && curCd.isSealed && lock.locked) {
+    lidBtnLabel.textContent = '待解锁';
+    btnToggleLid.classList.remove('is-open');
+    if (thumbLidLabel) thumbLidLabel.textContent = '锁定';
+    if (btnThumbLid) btnThumbLid.classList.remove('is-open');
+    inlinePlayer.classList.add('hidden');
+  } else if (curCd && curCd.isSealed) {
+    lidBtnLabel.textContent = '拆封';
+    btnToggleLid.classList.remove('is-open');
+    if (thumbLidLabel) thumbLidLabel.textContent = '拆封';
+    if (btnThumbLid) btnThumbLid.classList.remove('is-open');
+    inlinePlayer.classList.add('hidden');
   } else {
     lidBtnLabel.textContent = 'Open';
     btnToggleLid.classList.remove('is-open');
@@ -602,6 +722,7 @@ function updateLidButtonUI() {
     if (btnThumbLid) btnThumbLid.classList.remove('is-open');
     inlinePlayer.classList.add('hidden');
   }
+  syncUnsealBar();
 }
 
 function setLayout(newLayout) {
@@ -635,6 +756,7 @@ function syncHeroOptics(heroIdx) {
 
 function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   state.mode = 'inspect';
+  document.body.classList.add('is-inspect');
   state.selectedIndex = index;
   state.targetScrollOffset = index;
   state.scrollVel = 0;
@@ -672,8 +794,10 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   layoutDock.classList.add('hidden');
   if (galleryMasthead) galleryMasthead.classList.add('hidden');
   inspectDock.classList.remove('hidden');
-  btnSidePrev.classList.remove('hidden');
-  btnSideNext.classList.remove('hidden');
+  if (cdCases.length > 1) {
+    btnSidePrev.classList.remove('hidden');
+    btnSideNext.classList.remove('hidden');
+  }
   if (btnThumbBack) btnThumbBack.classList.remove('hidden');
   if (btnThumbLid) btnThumbLid.classList.remove('hidden');
   syncDeckMetadata(cd.album);
@@ -734,7 +858,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
     loadMonthIntoEditor(nextIdx, false);
   }
 
-  if (shouldStayOpen) {
+  if (shouldStayOpen && !newCd.isSealed && !getUnlockCountdown(newCd.album.unlockDate).locked) {
     state.isLidOpen = true;
     state.lidAnticipation = 0.8;
     newCd.targetLidAngle = -Math.PI;
@@ -746,6 +870,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
     }
   } else {
     state.isLidOpen = false;
+    if (wasPlaying) audioEngine.stopSmooth(0.35);
   }
 
   syncDeckMetadata(newCd.album);
@@ -771,6 +896,7 @@ function exitInspectMode() {
 
   syncHeroOptics(-1);
   state.mode = 'browse';
+  document.body.classList.remove('is-inspect');
   state.isLidOpen = false;
   state.selectedIndex = -1;
 
@@ -788,6 +914,21 @@ function exitInspectMode() {
 function setLidOpen(open) {
   if (state.mode !== 'inspect' || state.selectedIndex < 0) return;
   const cd = cdCases[state.selectedIndex];
+
+  if (open) {
+    const lock = getUnlockCountdown(cd.album.unlockDate);
+    if (lock.locked) {
+      cd.lockShake = 1.0;
+      audioEngine.playLockedLatch();
+      showAppToast(`🔒 ${lock.label}`);
+      return;
+    }
+    if (cd.isSealed) {
+      triggerUnseal(cd);
+      return;
+    }
+  }
+
   state.isLidOpen = open;
   // Crisp mechanical unlatch anticipation impulse
   state.lidAnticipation = open ? 1.0 : 0.55;
@@ -981,12 +1122,12 @@ function applyEditorFieldChange() {
   const cd = cdCases[idx];
   const a = cd.album;
 
-  a.title = editTitle.value.trim() || DEFAULT_ALBUMS[idx].title;
-  a.artist = editArtist.value.trim() || DEFAULT_ALBUMS[idx].artist;
-  a.moodTag = editMood.value.trim() || DEFAULT_ALBUMS[idx].moodTag;
+  a.title = editTitle.value.trim() || DEFAULT_ALBUMS[idx]?.title || a.title;
+  a.artist = editArtist.value.trim() || DEFAULT_ALBUMS[idx]?.artist || a.artist;
+  a.moodTag = editMood.value.trim() || DEFAULT_ALBUMS[idx]?.moodTag || a.moodTag;
   a.playCount = Math.max(1, parseInt(editPlays.value, 10) || 1);
-  a.peakHour = editPeak.value.trim() || DEFAULT_ALBUMS[idx].peakHour;
-  a.memoryQuote = editQuote.value.trim() || DEFAULT_ALBUMS[idx].memoryQuote;
+  a.peakHour = editPeak.value.trim() || DEFAULT_ALBUMS[idx]?.peakHour || a.peakHour;
+  a.memoryQuote = editQuote.value.trim() || DEFAULT_ALBUMS[idx]?.memoryQuote || a.memoryQuote;
   a.chorusStartSec = Math.max(0, parseInt(editChorus.value, 10) || 0);
 
   saveAlbumsToStorage();
@@ -1378,7 +1519,8 @@ window.addEventListener('pointercancel', () => {
 window.addEventListener(
   'wheel',
   (e) => {
-    if (state.isEditorOpen || state.mode !== 'browse') return;
+    if (state.isEditorOpen || state.mode !== 'browse' || giftStudio.isOpen()) return;
+    if (giftCurtain && !giftCurtain.classList.contains('hidden')) return;
     e.preventDefault();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     state.lastWheelAt = performance.now();
@@ -1392,6 +1534,11 @@ window.addEventListener(
 );
 
 window.addEventListener('keydown', (e) => {
+  if (giftStudio.isOpen()) {
+    if (e.code === 'Escape') giftStudio.close();
+    return;
+  }
+  if (giftCurtain && !giftCurtain.classList.contains('hidden')) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
     if (e.code === 'Escape') closeEditorDrawer();
@@ -1768,6 +1915,32 @@ function animate() {
     cd.root.rotation.copy(cd.currentRot);
     cd.root.scale.setScalar(cd.currentScale);
 
+    // Date-locked Advent CD rattle feedback (damped mechanical shake)
+    if (cd.lockShake > 0.002) {
+      cd.lockShake = damp(cd.lockShake, 0, 10.5, dt);
+      cd.bodyGroup.rotation.z = Math.sin(elapsed * 48) * cd.lockShake * 0.085;
+    } else if (cd.bodyGroup.rotation.z !== 0) {
+      cd.bodyGroup.rotation.z = 0;
+    }
+
+    // Blind-box Japanese washi paper seal peel-off choreography
+    if (cd.sealPeeling && cd.sealMesh.visible) {
+      cd.sealPeelProgress = Math.min(1, cd.sealPeelProgress + dt * 2.75);
+      const p = cd.sealPeelProgress;
+      const eased = p * p * (3 - 2 * p);
+      cd.sealMesh.position.set(
+        cd.sealBaseX + eased * 0.78,
+        eased * 0.24,
+        cd.sealBaseZ + Math.sin(eased * Math.PI) * 0.16
+      );
+      cd.sealMesh.rotation.set(-eased * 0.12, eased * 0.65, -eased * 0.14);
+      cd.sealMat.opacity = Math.max(0, (1 - eased) * 0.98);
+      if (p >= 1) {
+        cd.sealPeeling = false;
+        cd.sealMesh.visible = false;
+      }
+    }
+
     cd.discSpinGroup.position.z = -0.002 + cd.discLift;
 
     // Inverse-square physical contact AO shadow directly beneath each grounded CD case
@@ -1828,6 +2001,7 @@ const ASSET_BASE = import.meta.env.BASE_URL || './';
 function loadImageUrl(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = url;
@@ -1916,6 +2090,171 @@ async function loadMediaManifest() {
   });
 }
 
-loadMediaManifest();
+// =========================================================
+// 10. GIFT STUDIO, RECIPIENT UNBOXING & 9:16 POSTCARD EXPORT
+// =========================================================
+const giftStudio = initGiftStudio({
+  getCurrentStudio: () => state.studioTheme,
+  getActiveGift: () => activeGift,
+  onPreviewGiftUrl: (url) => {
+    const hashIdx = url.indexOf('#');
+    if (hashIdx >= 0) {
+      window.location.hash = url.slice(hashIdx);
+      window.location.reload();
+    }
+  },
+});
+
+btnOpenGiftStudio?.addEventListener('click', () => {
+  stopRecapTour();
+  closeEditorDrawer();
+  giftStudio.openCreate();
+});
+
+btnReplyDisc?.addEventListener('click', () => {
+  stopRecapTour();
+  closeEditorDrawer();
+  giftStudio.openReply();
+});
+
+btnExitGift?.addEventListener('click', () => {
+  window.location.href = `${window.location.origin}${window.location.pathname}`;
+});
+
+btnExportPostcard?.addEventListener('click', () => {
+  exportArchivalPostcard({
+    renderFrame: () => composer.render(),
+    renderer,
+    albums,
+    activeGift,
+    selectedIndex: state.selectedIndex,
+    focusIndex: Math.round(state.scrollOffset),
+    studioTheme: state.studioTheme,
+  });
+});
+
+// Interactive Peel-to-Unseal Bar (supports both drag-to-peel AND single click)
+if (unsealTrack) {
+  let peelDragging = false;
+  let peelStartX = 0;
+  let peelProgress = 0;
+
+  unsealTrack.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    peelDragging = true;
+    peelStartX = e.clientX;
+    peelProgress = 0;
+    unsealTrack.setPointerCapture(e.pointerId);
+  });
+
+  unsealTrack.addEventListener('pointermove', (e) => {
+    if (!peelDragging) return;
+    const maxDrag = Math.max(120, unsealTrack.clientWidth - 46);
+    const dx = Math.max(0, e.clientX - peelStartX);
+    peelProgress = Math.min(1, dx / maxDrag);
+    if (unsealFill) unsealFill.style.width = `${(peelProgress * 100).toFixed(1)}%`;
+    if (unsealThumb) unsealThumb.style.transform = `translateX(${(peelProgress * maxDrag).toFixed(1)}px)`;
+
+    // Live subtle 3D seal lift while dragging
+    const cd = cdCases[state.selectedIndex];
+    if (cd && cd.isSealed && cd.sealMesh.visible) {
+      cd.sealMesh.position.x = cd.sealBaseX + peelProgress * 0.22;
+      cd.sealMesh.rotation.y = peelProgress * 0.24;
+    }
+
+    if (peelProgress >= 0.62) {
+      peelDragging = false;
+      if (cd) triggerUnseal(cd);
+    }
+  });
+
+  const endPeel = () => {
+    if (!peelDragging) return;
+    peelDragging = false;
+    const cd = cdCases[state.selectedIndex];
+    if (peelProgress < 0.06) {
+      // Single click/tap tears open immediately for low-friction desktop & mobile delight
+      if (cd) triggerUnseal(cd);
+    } else if (peelProgress < 0.62) {
+      // Snap back gently if user let go early
+      if (unsealFill) unsealFill.style.width = '0%';
+      if (unsealThumb) unsealThumb.style.transform = 'translateX(0px)';
+      if (cd && cd.isSealed) {
+        cd.sealMesh.position.x = cd.sealBaseX;
+        cd.sealMesh.rotation.y = 0;
+      }
+    }
+  };
+  unsealTrack.addEventListener('pointerup', endPeel);
+  unsealTrack.addEventListener('pointercancel', endPeel);
+}
+
+// Initialize Gift Recipient Mode OR Default 2026 Gallery
+if (activeGift) {
+  document.title = `To ${activeGift.to} · 3D 声音礼盒`;
+  if (mastheadYear) mastheadYear.textContent = `TO ${activeGift.to}`;
+  if (mastheadSub) mastheadSub.textContent = `FROM ${activeGift.from} · ${albums.length} DISC${albums.length > 1 ? 'S' : ''}`;
+  if (giftNavBar) giftNavBar.classList.remove('hidden');
+  if (albums.length === 1 && btnTour) btnTour.classList.add('hidden');
+
+  // Mount 3D blind-box seals, remote Apple Music covers, and 30s audio previews
+  cdCases.forEach((cd) => {
+    const a = cd.album;
+    const lock = getUnlockCountdown(a.unlockDate);
+    if (lock.locked || (a.sealText && !unsealedIds.has(a.id))) {
+      cd.setSealed(true, lock);
+    }
+    if (a.audioUrl) {
+      audioEngine.registerAudioUrl(a.id, a.audioUrl, a.title);
+    }
+    if (a.coverUrl) {
+      loadImageUrl(a.coverUrl)
+        .then((img) => {
+          cd.setCustomCoverImage(img);
+          try {
+            Object.assign(cd.album, paletteFromImage(img));
+            cd.refreshMetadataTextures();
+          } catch {
+            // Canvas taint safe-guard if remote image lacks CORS headers
+          }
+        })
+        .catch(() => {});
+    }
+  });
+
+  // Ensure Browse focus caption reflects sealed state immediately (no spoiler!)
+  requestAnimationFrame(() => syncFocusReadout(Math.round(initialScroll), true));
+
+  // Show Recipient Opening Envelope Curtain
+  if (giftCurtain) {
+    if (giftEnvKicker) {
+      giftEnvKicker.textContent =
+        albums.length === 1
+          ? '3D SOUND LOVE LETTER · SINGLE'
+          : `3D SOUND GIFT BOX · ${albums.length} DISCS`;
+    }
+    if (giftEnvTo) giftEnvTo.textContent = `To ${activeGift.to}`;
+    if (giftEnvGreeting) giftEnvGreeting.textContent = activeGift.greeting;
+    if (giftEnvFrom) giftEnvFrom.textContent = `From ${activeGift.from}`;
+    giftCurtain.classList.remove('hidden');
+
+    btnOpenGiftCurtain?.addEventListener('click', () => {
+      audioEngine.playCaseClick(true);
+      giftCurtain.classList.add('hidden');
+      if (albums.length === 1) {
+        setTimeout(() => enterInspectMode(0), 220);
+      }
+    });
+  }
+} else {
+  loadMediaManifest();
+}
+
+// Reload cleanly if user pastes or navigates to a different #gift=... hash
+window.addEventListener('hashchange', () => {
+  if (window.location.hash.includes('gift=')) {
+    window.location.reload();
+  }
+});
 
 animate();

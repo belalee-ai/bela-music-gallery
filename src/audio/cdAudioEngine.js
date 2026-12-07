@@ -85,6 +85,88 @@ export class CdAudioEngine {
   }
 
   /**
+   * Plays a crisp tactile Japanese washi paper tear foley (~290ms) when peeling a blind-box seal
+   */
+  playPaperTear() {
+    try {
+      this._ensureContext();
+      const now = this.ctx.currentTime;
+      const dur = 0.29;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        // Organic tearing envelope: quick grab -> textured flutter rip -> crisp tail snap
+        const env =
+          Math.sin(Math.min(1, t * 5) * Math.PI * 0.5) *
+          Math.pow(1 - t, 1.15) *
+          (0.65 + 0.35 * Math.sin(t * 95) * Math.cos(t * 43));
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1900, now);
+      bp.frequency.exponentialRampToValueAtTime(3400, now + dur * 0.72);
+      bp.frequency.exponentialRampToValueAtTime(1400, now + dur);
+      bp.Q.value = 1.4;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
+    } catch {
+      // Ignore prior to user gesture
+    }
+  }
+
+  /**
+   * Plays a tactile mechanical double-click latch rattle when tapping a date-locked Advent CD
+   */
+  playLockedLatch() {
+    try {
+      this._ensureContext();
+      const now = this.ctx.currentTime;
+      [0, 0.082].forEach((offset, idx) => {
+        const start = now + offset;
+        const bufSize = Math.floor(this.ctx.sampleRate * 0.026);
+        const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.18));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = idx === 0 ? 1550 : 1280;
+        filter.Q.value = 3.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(idx === 0 ? 0.19 : 0.14, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.025);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(start);
+      });
+    } catch {
+      // Ignore prior to user gesture
+    }
+  }
+
+  /**
    * Attaches a user-supplied MP3/WAV/M4A file to a specific album
    */
   /**

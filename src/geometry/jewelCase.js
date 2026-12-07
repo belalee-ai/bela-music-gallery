@@ -6,6 +6,7 @@ import {
   createDiscTextureFromImage,
   createSpineTexture,
   createBookletCardTexture,
+  createBlindBoxSealTexture,
 } from '../materials/cdTextures.js';
 import { createCdIridescentMaterial } from '../materials/iridescentShader.js';
 
@@ -434,6 +435,7 @@ export function createSharedCaseResources(polyMaps, caseModel = null) {
       lidRimGeom,
       lidFaceGeom,
       bookletCardGeom,
+      sealGeom: new THREE.PlaneGeometry(lidW - 0.016, lidH - 0.016),
       clipTabGeom,
       hingePinGeom,
       spineRibGeom,
@@ -629,6 +631,21 @@ export function createCdCase(album, index, shared) {
   bookletMesh.rotation.y = Math.PI;
   lidPivot.add(bookletMesh);
 
+  // Translucent Japanese washi blind-box paper seal mounted on exterior of lid
+  const sealMat = new THREE.MeshStandardMaterial({
+    roughness: 0.88,
+    metalness: 0.01,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  const sealMesh = new THREE.Mesh(G.sealGeom, sealMat);
+  const sealBaseZ = PM ? 0.030 : 0.029;
+  sealMesh.position.set(lidCenterX, 0, sealBaseZ);
+  sealMesh.visible = false;
+  lidPivot.add(sealMesh);
+
   if (!PM) {
   // Top & bottom booklet retainer tabs on inside of lid
   const topTab = new THREE.Mesh(G.clipTabGeom, M.plasticRimMat);
@@ -707,7 +724,7 @@ export function createCdCase(album, index, shared) {
     baseRim.material = rim;
   }
 
-  return {
+  const caseObj = {
     album,
     index,
     root,
@@ -716,10 +733,38 @@ export function createCdCase(album, index, shared) {
     discSpinGroup,
     iridescentMat,
     bookletMat,
+    sealMesh,
+    sealMat,
+    sealBaseX: lidCenterX,
+    sealBaseZ,
     hitBox,
     setCustomCoverImage,
     refreshMetadataTextures,
     setHeroOptics,
+    setSealed(sealed, lockInfo = null) {
+      caseObj.isSealed = !!sealed;
+      caseObj.lockInfo = lockInfo;
+      if (sealed) {
+        const nextTex = createBlindBoxSealTexture(album, lockInfo);
+        if (sealMat.map) sealMat.map.dispose();
+        sealMat.map = nextTex;
+        sealMat.opacity = 0.98;
+        sealMat.needsUpdate = true;
+        sealMesh.position.set(lidCenterX, 0, sealBaseZ);
+        sealMesh.rotation.set(0, 0, 0);
+        sealMesh.scale.set(1, 1, 1);
+        sealMesh.visible = true;
+        caseObj.sealPeelProgress = 0;
+      } else {
+        sealMesh.visible = false;
+        caseObj.sealPeelProgress = 1;
+      }
+    },
+    // Blind-box & time-lock state
+    isSealed: false,
+    lockInfo: null,
+    sealPeelProgress: 1,
+    lockShake: 0,
     // Animation state fields
     currentPos: new THREE.Vector3(),
     targetPos: new THREE.Vector3(),
@@ -733,4 +778,6 @@ export function createCdCase(album, index, shared) {
     spinAngle: 0,
     hoverAmount: 0,
   };
+
+  return caseObj;
 }
