@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 
+// All radii here are fractions of the label diameter. The silver band itself
+// is lit on the mesh, so it must not also be painted over the photograph.
+export const HUB_RADIUS = 0.087;
+
 function seededRandom(seed) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -36,21 +40,21 @@ function addSubtleGrain(ctx, size, rand, alpha = 0.045) {
 /**
  * Draws circular micro-typography around the CD perimeter
  */
-function drawPerimeterPrint(ctx, cx, cy, radius, text, color = 'rgba(255,255,255,0.52)') {
+function drawPerimeterPrint(ctx, cx, cy, radius, text, color = 'rgba(255,255,255,0.52)', bottom = false) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.font = '600 13px "SF Mono", Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const chars = text.split('');
-  const totalAngle = Math.PI * 1.15;
-  const startAngle = -Math.PI * 0.5 - totalAngle * 0.5;
+  const totalAngle = Math.PI * (bottom ? -0.62 : 1.15);
+  const startAngle = Math.PI * (bottom ? 0.5 : -0.5) - totalAngle * 0.5;
   const step = totalAngle / Math.max(1, chars.length - 1);
   chars.forEach((ch, idx) => {
     const a = startAngle + idx * step;
     ctx.save();
     ctx.translate(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
-    ctx.rotate(a + Math.PI * 0.5);
+    ctx.rotate(a + Math.PI * (bottom ? -0.5 : 0.5));
     ctx.fillText(ch, 0, 0);
     ctx.restore();
   });
@@ -61,7 +65,7 @@ function drawPerimeterPrint(ctx, cx, cy, radius, text, color = 'rgba(255,255,255
  * Draws compact quantized Sharpie marker signature/doodle strokes directly onto the CD disc surface.
  * Coordinates in handwriting.strokes are normalized integers 0..100 across the disc bounding box.
  */
-function drawHandwritingOverlay(ctx, size, handwriting) {
+export function drawHandwritingOverlay(ctx, size, handwriting) {
   if (!handwriting || !Array.isArray(handwriting.strokes) || handwriting.strokes.length === 0) return;
 
   const cx = size / 2;
@@ -72,7 +76,7 @@ function drawHandwritingOverlay(ctx, size, handwriting) {
   // Clip cleanly to the printable annular disc area (outside clamping hub, inside rim)
   ctx.beginPath();
   ctx.arc(cx, cy, size * 0.482, 0, Math.PI * 2);
-  ctx.arc(cx, cy, size * 0.168, 0, Math.PI * 2, true);
+  ctx.arc(cx, cy, size * (HUB_RADIUS + 0.006), 0, Math.PI * 2, true);
   ctx.clip('evenodd');
 
   ctx.strokeStyle = inkColor;
@@ -80,7 +84,7 @@ function drawHandwritingOverlay(ctx, size, handwriting) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.globalAlpha = 0.9;
-  ctx.lineWidth = Math.max(8, size * 0.0115);
+  ctx.lineWidth = size * 0.0115;
 
   handwriting.strokes.forEach((stroke) => {
     if (!Array.isArray(stroke) || stroke.length === 0) return;
@@ -107,49 +111,6 @@ function drawHandwritingOverlay(ctx, size, handwriting) {
     ctx.stroke();
   });
 
-  ctx.restore();
-}
-
-/**
- * Paints the authentic metallic clamping ring & clear inner hub edge
- */
-function drawCdCenterHardware(ctx, size) {
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Sleek precision mirror-band clamping ring (thin & jewel-like so real album covers shine unobstructed)
-  const ringGrad = ctx.createRadialGradient(cx, cy, size * 0.126, cx, cy, size * 0.156);
-  ringGrad.addColorStop(0, 'rgba(215,220,228,0.72)');
-  ringGrad.addColorStop(0.32, 'rgba(248,250,254,0.84)');
-  ringGrad.addColorStop(0.68, 'rgba(148,154,164,0.68)');
-  ringGrad.addColorStop(1, 'rgba(40,44,52,0.34)');
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.156, 0, Math.PI * 2);
-  ctx.arc(cx, cy, size * 0.126, 0, Math.PI * 2, true);
-  ctx.fillStyle = ringGrad;
-  ctx.fill();
-
-  // Ultra-fine laser stacking ridge hairlines
-  ctx.strokeStyle = 'rgba(255,255,255,0.58)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.141, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(20,24,30,0.28)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.156, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Subtle dark rim around outer disc edge
-  ctx.strokeStyle = 'rgba(0,0,0,0.26)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.496, 0, Math.PI * 2);
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -751,13 +712,12 @@ function paintAlbumArtwork(ctx, size, album, rand) {
       : 'rgba(255,255,255,0.55)'
   );
   drawHandwritingOverlay(ctx, size, album.handwriting);
-  drawCdCenterHardware(ctx, size);
 }
 
 /**
  * Creates a high-resolution procedural CD front print texture
  */
-export function createDiscLabelTexture(album) {
+export function createDiscPrint(album) {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -766,40 +726,99 @@ export function createDiscLabelTexture(album) {
   const rand = seededRandom(hashString(album.id));
 
   paintAlbumArtwork(ctx, size, album, rand);
+  return canvas;
+}
 
-  const tex = new THREE.CanvasTexture(canvas);
+export function createDiscLabelTexture(album) {
+  const tex = new THREE.CanvasTexture(createDiscPrint(album));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
 
-/**
- * Turns a user-uploaded Image into a fitted circular CD label texture with center ring
- */
-export function createDiscTextureFromImage(img, album) {
+// Reframe the actual prints in disc coordinates, independently of the hole.
+// Only bundled artwork has a layout. A dropped photo never inherits a month's crop.
+const PRINT_FRAMES = {
+  // [left, top, square side, optional paper]
+  'covers/01.jpg': [-0.10, -0.21, 1.21],
+  'covers/03.jpg': [0.066, 0.022, 0.868, '#afb5bb'],
+  'covers/05.jpg': [-0.04, -0.21, 1.22],
+  'covers/06.jpg': [-0.078, -0.02, 0.928, '#f3efe6'],
+  'covers/07.jpg': [0, -0.115, 1.125],
+  'covers/08.jpg': [0, -0.045, 1.106],
+  'covers/09.jpg': [-0.025, 0, 1.12],
+  'covers/10.jpg': [0.031, -0.041, 0.938, '#030303'],
+};
+
+export function drawDiscPhoto(ctx, size, img, cover, frame) {
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  if (cover === 'covers/02-full.png') {
+    // The earlier square cut both outer portraits off. Preserve the full
+    // width of the original photograph, excluding the player UI underneath.
+    const w = img.naturalWidth || img.width;
+    const [x, y, zoom] = frame || [0, 0, 100];
+    ctx.translate(size * (0.5 + x / 100), size * (0.5 + y / 100));
+    ctx.scale(zoom / 100, zoom / 100);
+    ctx.translate(-size / 2, -size / 2);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, w, w * 0.328,
+      size * 0.105, size * 0.245, size * 0.79, size * 0.259);
+    ctx.drawImage(img, 0, w * 0.332, w, w * 0.45,
+      0, size * 0.504, size, size * 0.45);
+  } else {
+    const [x, y, scale, paper] = PRINT_FRAMES[cover] || [0, 0, 1];
+    const [dx, dy, zoom] = frame || [0, 0, 100];
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const unit = size * scale * (zoom / 100) / Math.min(w, h);
+    if (paper || frame) {
+      ctx.fillStyle = paper || '#f4f0e8';
+      ctx.fillRect(0, 0, size, size);
+    }
+    ctx.drawImage(img,
+      size * (x + scale / 2 + dx / 100) - w * unit / 2,
+      size * (y + scale / 2 + dy / 100) - h * unit / 2,
+      w * unit, h * unit);
+    if (cover === 'covers/06.jpg') {
+      // A narrow obi gives the portrait room on the left of the spindle.
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#31281f';
+      ctx.font = `600 ${size * 0.0293}px "Hiragino Mincho ProN", "Songti SC", serif`;
+      Array.from('リセット　向井太一').forEach((letter, i) => {
+        ctx.fillText(letter, size * 0.905, size * (0.34 + i * 0.04));
+      });
+      ctx.fillStyle = '#ae4d33';
+      ctx.fillRect(size * 0.895, size * 0.284, size * 0.018, size * 0.008);
+      ctx.fillStyle = '#473d33';
+      ctx.font = `600 ${size / 64}px Menlo, monospace`;
+      ctx.fillText('T A I C H I   M U K A I', size / 2, size * 0.946);
+    }
+  }
+  ctx.restore();
+}
+
+export function createDiscTextureFromImage(img, album, cover = '') {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
+  drawDiscPhoto(ctx, size, img, cover, album.coverFrame);
 
-  // Center-crop cover image cleanly to square
-  const side = Math.min(img.width, img.height);
-  const sx = (img.width - side) * 0.5;
-  const sy = (img.height - side) * 0.5;
-  ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-
-  drawPerimeterPrint(
+  if (cover !== 'covers/06.jpg') drawPerimeterPrint(
     ctx,
     size / 2,
     size / 2,
     size * 0.458,
     `${album.catalog} · ${album.title} · ${album.artist} · COMPACT DISC DIGITAL AUDIO`,
-    'rgba(255,255,255,0.65)'
+    'rgba(255,255,255,0.55)',
+    true
   );
   drawHandwritingOverlay(ctx, size, album.handwriting);
-  drawCdCenterHardware(ctx, size);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1097,22 +1116,23 @@ export function createBookletCardTexture(album) {
   } else {
     ctx.fillStyle = 'rgba(29, 27, 25, 0.66)';
     ctx.font = '400 24px "PingFang SC", sans-serif';
-    ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134);
+    ctx.fillText(`${album.monthZh || '一月'} · ${album.moodTag || ''}`, size - 96, 134, size - 440);
   }
 
-  // Centerpiece with generous breathing air: Poetic memory quote in crisp Songti serif
+  // Fit the whole handwritten message between the heading and colophon.
   ctx.textAlign = 'left';
   ctx.fillStyle = '#221f1c';
-  ctx.font = '400 44px "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif';
-  const quoteLines = wrapEditorialText(
-    ctx,
-    album.memoryQuote || '“把这一刻的旋律留进唱片盒里。”',
-    size - 196
-  );
-  const startY = quoteLines.length <= 2 ? 468 : 436;
-  quoteLines.slice(0, 4).forEach((line, i) => {
-    ctx.fillText(line, 96, startY + i * 72);
-  });
+  const message = album.memoryQuote || album.trackTitle || album.title;
+  for (let fontSize = 58; fontSize >= 30; fontSize -= 2) {
+    ctx.font = `600 ${fontSize}px Georgia, "Songti SC", "STSong", "Noto Serif SC", serif`;
+    const text = fontSize === 30 ? message.replace(/\s+/g, ' ') : message;
+    const lines = wrapEditorialText(ctx, text, size - 196);
+    const lineHeight = fontSize * 1.42;
+    if (lines.length * lineHeight > 500 && fontSize > 30) continue;
+    const y = 550 - lines.length * lineHeight / 2;
+    lines.forEach((line, i) => ctx.fillText(line, 96, y + i * lineHeight));
+    break;
+  }
 
   // Subtle single hairline above footer
   ctx.strokeStyle = 'rgba(29, 27, 25, 0.18)';
@@ -1124,12 +1144,12 @@ export function createBookletCardTexture(album) {
 
   // Footer left: Clean single-line Title & Artist (high-legibility letterpress contrast)
   ctx.fillStyle = '#181614';
-  ctx.font = '600 30px "Helvetica Neue", "PingFang SC", sans-serif';
-  ctx.fillText(album.title, 96, size - 140);
+  ctx.font = '600 34px "Helvetica Neue", "PingFang SC", sans-serif';
+  ctx.fillText(album.trackTitle || album.title, 96, size - 140, size - 355);
 
   ctx.fillStyle = 'rgba(24, 22, 20, 0.72)';
   ctx.font = '400 23px "Helvetica Neue", "PingFang SC", sans-serif';
-  ctx.fillText(album.artist, 96, size - 98);
+  ctx.fillText(album.artist, 96, size - 98, size - 465);
 
   // Footer right: Quiet minimal play count & peak hour
   ctx.textAlign = 'right';
@@ -1139,7 +1159,7 @@ export function createBookletCardTexture(album) {
 
   ctx.fillStyle = 'rgba(24, 22, 20, 0.58)';
   ctx.font = '400 21px "PingFang SC", sans-serif';
-  ctx.fillText(album.peakHour || '深夜', size - 96, size - 98);
+  ctx.fillText(album.peakHour || '', size - 96, size - 98, 235);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

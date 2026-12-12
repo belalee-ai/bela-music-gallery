@@ -111,13 +111,14 @@ export async function encodeGiftToUrl(gift) {
     g: (gift.greeting || '').trim().slice(0, 120),
     st: gift.studio || 'warm-oak',
     id: gift.id || Math.random().toString(36).slice(2, 8),
-    ds: (gift.items || []).slice(0, 12).map((it) => {
+    ds: (gift.items || []).slice(0, gift.items?.[12]?.isReply ? 13 : 12).map((it) => {
       const o = {
         t: (it.title || 'Untitled').trim().slice(0, 48),
         a: (it.artist || '').trim().slice(0, 36),
         q: (it.memoryQuote || '').trim().slice(0, 140),
       };
       if (it.coverUrl) o.c = it.coverUrl;
+      if (it.coverUrl && it.coverFrame) o.cf = it.coverFrame;
       if (it.audioUrl) o.u = it.audioUrl;
       if (it.coverStyle) o.cs = it.coverStyle;
       if (it.sealText) o.s = it.sealText.trim().slice(0, 32);
@@ -154,9 +155,9 @@ export async function parseGiftFromHash(hashStr = window.location.hash) {
 
     const monthsShort = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     const monthsZh = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
-    const count = raw.ds.length;
+    const count = Math.min(raw.ds.length, 12);
 
-    const items = raw.ds.slice(0, 12).map((d, idx) => {
+    const items = raw.ds.slice(0, raw.ds[12]?.rp ? 13 : 12).map((d, idx) => {
       const num = idx + 1 < 10 ? `0${idx + 1}` : `${idx + 1}`;
       const pal = GIFT_PALETTES[idx % GIFT_PALETTES.length];
       const coverStyleObj = TEXT_COVER_STYLES.find((s) => s.id === d.cs);
@@ -164,7 +165,7 @@ export async function parseGiftFromHash(hashStr = window.location.hash) {
       return {
         id: `gift-${raw.id || 'box'}-${num}`,
         monthNum: num,
-        monthShort: count === 12 ? monthsShort[idx] : `NO.${num}`,
+        monthShort: d.rp ? 'REPLY' : count === 12 ? monthsShort[idx] : `NO.${num}`,
         monthZh: d.rp ? '回赠' : count === 12 ? `${monthsZh[idx]}月` : `第 ${idx + 1} 盒`,
         season: '礼',
         catalog: count === 1 ? 'SINGLE · 01' : `DISC ${num}`,
@@ -175,11 +176,14 @@ export async function parseGiftFromHash(hashStr = window.location.hash) {
         moodTag: d.rp ? '回刻赠礼' : d.s ? d.s : count === 1 ? '单曲情书' : '声音盲盒',
         playCount: 1,
         peakHour: d.d ? `${d.d} 解锁` : raw.to ? `To ${raw.to}` : '专属刻录',
-        memoryQuote: d.q || '“把这首歌和这一刻的心意，一起装进透明唱片盒送给你。”',
+        memoryQuote: d.q || raw.g || d.t || '给你的一首歌',
         chorusStartSec: 0,
         style: `gift-${d.cs || 'cotton'}`,
         coverStyle: d.cs || 'cotton',
         coverUrl: d.c || '',
+        coverFrame: Array.isArray(d.cf) && d.cf.length === 3 && d.cf.every(Number.isFinite)
+          ? [Math.max(-40, Math.min(40, d.cf[0])), Math.max(-40, Math.min(40, d.cf[1])),
+             Math.max(65, Math.min(155, d.cf[2]))] : null,
         audioUrl: d.u || '',
         sealText: d.s || '',
         unlockDate: d.d || '',

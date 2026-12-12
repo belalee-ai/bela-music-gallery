@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createListeningRoom } from './geometry/listeningRoom.js';
 
 export const STUDIO_THEMES = {
   'warm-oak': {
@@ -18,11 +19,10 @@ export const STUDIO_THEMES = {
     ambientColor: '#d9cfc0',
     ambientIntensity: 0.78,
     exposure: 1.02,
-    bloomStrength: 0.16,
-    bloomThreshold: 0.93,
+    bloomStrength: 0.09,
+    bloomThreshold: 1.45,
     tableStyle: 'oak',
-    wallTint: '#ffffff',
-    tableTint: '#f5efe6',
+    tableTint: '#e4d9cb',
     tableRoughness: 0.76,
     tableClearcoat: 0.16,
     tableClearcoatRoughness: 0.42,
@@ -30,7 +30,6 @@ export const STUDIO_THEMES = {
     plinthColor: '#d8c9b3',
     grooveColor: '#6d573e',
     puckMetalColor: '#c9b48c',
-    pierColor: '#e4d8c6',
     dustColor: '#fff6e3',
     dustOpacity: 0.34,
     shadowOpacity: 0.22,
@@ -52,11 +51,10 @@ export const STUDIO_THEMES = {
     ambientColor: '#cfd5dd',
     ambientIntensity: 0.8,
     exposure: 1.02,
-    bloomStrength: 0.16,
-    bloomThreshold: 0.94,
+    bloomStrength: 0.09,
+    bloomThreshold: 1.45,
     tableStyle: 'stone',
-    wallTint: '#ffffff',
-    tableTint: '#eef0f2',
+    tableTint: '#dee2e6',
     tableRoughness: 0.8,
     tableClearcoat: 0.12,
     tableClearcoatRoughness: 0.48,
@@ -64,7 +62,6 @@ export const STUDIO_THEMES = {
     plinthColor: '#bcc3cb',
     grooveColor: '#484f59',
     puckMetalColor: '#cfd6df',
-    pierColor: '#d3d8df',
     dustColor: '#f2f6ff',
     dustOpacity: 0.26,
     shadowOpacity: 0.22,
@@ -86,10 +83,9 @@ export const STUDIO_THEMES = {
     ambientColor: '#443d37',
     ambientIntensity: 0.5,
     exposure: 1.08,
-    bloomStrength: 0.28,
-    bloomThreshold: 0.86,
+    bloomStrength: 0.16,
+    bloomThreshold: 1.1,
     tableStyle: 'walnut',
-    wallTint: '#ffffff',
     tableTint: '#d6cec6',
     tableRoughness: 0.58,
     tableClearcoat: 0.42,
@@ -98,7 +94,6 @@ export const STUDIO_THEMES = {
     plinthColor: '#3b2f26',
     grooveColor: '#8d6c45',
     puckMetalColor: '#a8875a',
-    pierColor: '#221f1d',
     dustColor: '#ffd8a8',
     dustOpacity: 0.3,
     shadowOpacity: 0.44,
@@ -185,7 +180,11 @@ export function createStudioEnvironment(renderer, themeId = 'warm-oak') {
     addSoftbox('#362c24', 1.0, 12.0, 4.0, [0, -7.5, 3.0]);
   }
 
-  const rt = pmrem.fromScene(envScene, 0.035);
+  // Narrow highlights next to dark flags separate the two polished acrylic edges.
+  addSoftbox(isLight ? '#fffaf4' : '#ffddb0', 5.8, 0.42, 8, [-3.8, 0.8, 6.2]);
+  addSoftbox('#e6f3ff', 5.2, 0.34, 9, [3.6, 1.2, 6.1]);
+  addSoftbox('#ffffff', 4.0, 10, 0.35, [0, -3.6, 5.8]);
+  const rt = pmrem.fromScene(envScene, 0.018);
   pmrem.dispose();
   return rt.texture;
 }
@@ -216,68 +215,63 @@ function createChamferedPlinthGeometry(width, height, depth) {
   return geom;
 }
 
-/**
- * Builds the Spatial 3D Listening Room Stage:
- * 1. Photographic plaster back wall + real 3D architectural reveal piers (multi-depth parallax)
- * 2. Physical oak/travertine/walnut tabletop with satin clearcoat & bump micro-grain
- * 3. Sculptural beveled 3D CD Display Console Plinth + machined brass/aluminum groove
- * 4. Dieter-Rams minimalist machined record stabilizer weight on back-left tabletop
- * 5. Dynamic 3D angled window sunbeam SpotLight + floating 3D sunbeam dust motes
- */
+// Project the room into the varnish at the mirror angle. The mullion
+// shadows are in tabletop coordinates, so the light stays put as we orbit.
+function finishTable(material, roomTexture) {
+  const finish = { value: 0 };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRoom = { value: roomTexture };
+    shader.uniforms.uFinish = finish;
+    const varyings = 'varying vec3 vTable; varying vec4 vReflection;\n';
+    shader.vertexShader = varyings + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+        vTable = (modelMatrix * vec4(position, 1.)).xyz;
+        vec3 ray = reflect(vTable - cameraPosition, vec3(0.,1.,0.));
+        float w = cameraPosition.z - vTable.z;
+        vReflection = projectionMatrix * viewMatrix *
+          vec4(w * vTable + ray * (vTable.z + 7.0), w);`
+    );
+    shader.fragmentShader = varyings + 'uniform sampler2D uRoom; uniform float uFinish;\n'
+      + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec2 uvRoom = .5 + .5 * vReflection.xy / vReflection.w;
+        vec3 reflection = min(textureLod(uRoom, uvRoom, uFinish > 1.5 ? 3.2 : 4.1).rgb, vec3(1.6));
+        float grazing = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.);
+        float z = vTable.z;
+        float x = vTable.x;
+        float back = smoothstep(-4.9, -.4, z);
+        float spread = x - z * 1.16;
+        float sun = smoothstep(-4.8, -3.9, spread) - smoothstep(1.9, 2.9, spread);
+        sun -= .84 * (smoothstep(-2.9, -2.52, spread) - smoothstep(-2.34, -1.96, spread));
+        sun -= .71 * (smoothstep(-.48, -.2, spread) - smoothstep(-.13, .22, spread));
+        if (uFinish < .5) {
+          outgoingLight *= (.4 + .27 * back) * mix(vec3(.85,.91,1.), vec3(1.54,1.34,1.14), sun);
+          outgoingLight += reflection * (.028 + .17 * grazing);
+        } else if (uFinish < 1.5) {
+          outgoingLight *= .52 + .27 * back + .08 * sun;
+          outgoingLight += reflection * (.035 + .23 * grazing);
+        } else {
+          outgoingLight *= .51 + .46 * back;
+          outgoingLight += reflection * (.022 + .18 * grazing);
+        }
+        #include <opaque_fragment>`);
+  };
+  return finish;
+}
+
 export function createListeningStage(scene, options = {}) {
   const stageGroup = new THREE.Group();
   stageGroup.name = 'listening-stage';
 
-  const wallTextures = {
-    oak: loadPhotoTexture('wall-warm.jpg', false),
-    stone: loadPhotoTexture('wall-gallery.jpg', false),
-    walnut: loadPhotoTexture('wall-midnight.jpg', false),
-  };
-
+  const room = createListeningRoom(options.lowPower);
+  scene.background = room.texture;
   const tableTextures = {
     oak: loadPhotoTexture('table-warm.jpg', true, 2.6, 2.0),
     stone: loadPhotoTexture('table-gallery.jpg', true, 2.4, 1.9),
     walnut: loadPhotoTexture('table-midnight.jpg', true, 2.5, 1.9),
   };
 
-  // =========================================================
-  // 1. ARCHITECTURAL BACK WALL + 3D SIDE REVEAL PIERS
-  // =========================================================
-  const wallMat = new THREE.MeshBasicMaterial({
-    map: wallTextures.oak,
-    color: new THREE.Color('#ffffff'),
-    fog: false,
-  });
-  // Smaller plane = ~1.9x more texture pixels per screen pixel (the side piers hide the edges)
-  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 8.0), wallMat);
-  wallMesh.position.set(0, 1.2, -4.85);
-  stageGroup.add(wallMesh);
-
-  // Real 3D architectural recessed piers flanking the listening room for dramatic parallax depth
-  const pierMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#e4d8c6'),
-    map: wallTextures.oak,
-    roughness: 0.94,
-    metalness: 0.0,
-    envMapIntensity: 0.25,
-  });
-  const pierGeom = new THREE.BoxGeometry(2.4, 11.0, 1.65);
-
-  const rightPier = new THREE.Mesh(pierGeom, pierMat);
-  rightPier.position.set(6.35, 2.2, -3.95);
-  rightPier.castShadow = true;
-  rightPier.receiveShadow = true;
-  stageGroup.add(rightPier);
-
-  const leftPier = new THREE.Mesh(pierGeom, pierMat);
-  leftPier.position.set(-6.65, 2.2, -4.15);
-  leftPier.castShadow = true;
-  leftPier.receiveShadow = true;
-  stageGroup.add(leftPier);
-
-  // =========================================================
-  // 2. PHYSICAL SATIN-MATTE PBR TABLETOP
-  // =========================================================
+  // Physical foreground with a distinct finish in each room.
   const tableMat = new THREE.MeshPhysicalMaterial({
     map: tableTextures.oak,
     bumpMap: tableTextures.oak,
@@ -290,43 +284,13 @@ export function createListeningStage(scene, options = {}) {
     envMapIntensity: 0.55,
     fog: false,
   });
+  const finish = finishTable(tableMat, room.texture);
   const tableDepth = 13.4;
   const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(28, tableDepth), tableMat);
   tableMesh.rotation.x = -Math.PI / 2;
   tableMesh.position.set(0, TABLE_Y, -4.85 + tableDepth * 0.5);
   tableMesh.receiveShadow = true;
   stageGroup.add(tableMesh);
-
-  // Soft Architectural Wall-Meets-Table Crevice AO Shadow
-  const creviceCanvas = document.createElement('canvas');
-  creviceCanvas.width = 64;
-  creviceCanvas.height = 256;
-  const crCtx = creviceCanvas.getContext('2d');
-  const crGrad = crCtx.createLinearGradient(0, 0, 0, 256);
-  crGrad.addColorStop(0.0, 'rgba(18, 14, 10, 0.0)');
-  crGrad.addColorStop(0.36, 'rgba(18, 14, 10, 0.14)');
-  crGrad.addColorStop(0.5, 'rgba(14, 10, 8, 0.34)');
-  crGrad.addColorStop(0.66, 'rgba(18, 14, 10, 0.12)');
-  crGrad.addColorStop(1.0, 'rgba(18, 14, 10, 0.0)');
-  crCtx.fillStyle = crGrad;
-  crCtx.fillRect(0, 0, 64, 256);
-
-  const creviceTex = new THREE.CanvasTexture(creviceCanvas);
-  const wallCreviceMat = new THREE.MeshBasicMaterial({
-    map: creviceTex,
-    transparent: true,
-    opacity: 0.65,
-    depthWrite: false,
-    fog: false,
-  });
-  const wallCreviceMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1.35), wallCreviceMat);
-  wallCreviceMesh.position.set(0, TABLE_Y + 0.25, -4.82);
-  stageGroup.add(wallCreviceMesh);
-
-  const tableCreviceMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1.65), wallCreviceMat);
-  tableCreviceMesh.rotation.x = -Math.PI / 2;
-  tableCreviceMesh.position.set(0, TABLE_Y + 0.005, -4.35);
-  stageGroup.add(tableCreviceMesh);
 
   // =========================================================
   // 3. SCULPTURAL BEVELED 3D CD DISPLAY CONSOLE PLINTH
@@ -445,12 +409,13 @@ export function createListeningStage(scene, options = {}) {
   // 5. DYNAMIC 3D ANGLED WINDOW SUNBEAM SPOTLIGHT + DUST MOTES
   // =========================================================
   const sunSpotLight = new THREE.SpotLight('#ffefd4', 26, 26, 0.58, 0.72, 1.35);
-  sunSpotLight.position.set(5.4, 5.5, 4.4);
+  sunSpotLight.position.set(-4.2, 5.5, -3.8);
   sunSpotLight.target.position.set(-0.4, -0.45, -0.2);
   sunSpotLight.castShadow = !options.lowPower;
   sunSpotLight.shadow.mapSize.set(2048, 2048);
   sunSpotLight.shadow.bias = -0.0004;
-  sunSpotLight.shadow.radius = 4;
+  sunSpotLight.shadow.radius = 5;
+  sunSpotLight.shadow.intensity = 0.64;
   stageGroup.add(sunSpotLight);
   stageGroup.add(sunSpotLight.target);
 
@@ -496,7 +461,7 @@ export function createListeningStage(scene, options = {}) {
   stageGroup.add(dustPoints);
 
   // =========================================================
-  // 6. SHADOW RECEIVER, HERO CONTACT SHADOW & WALL STENCIL
+  // 6. SHADOW RECEIVER & HERO CONTACT SHADOW
   // =========================================================
   const shadowMat = new THREE.ShadowMaterial({ opacity: 0.22 });
   const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(28, tableDepth), shadowMat);
@@ -551,52 +516,6 @@ export function createListeningStage(scene, options = {}) {
   contactShadowMesh.position.set(0, TABLE_Y + 0.006, 0.45);
   stageGroup.add(contactShadowMesh);
 
-  // Restrained Architectural Wall Stencil Watermark
-  const watermarkCache = new Map();
-  let currentWatermarkKey = '';
-
-  function getWatermarkTexture(album, isLight) {
-    const key = `${album.id}-${isLight ? 'L' : 'D'}`;
-    if (watermarkCache.has(key)) return watermarkCache.get(key);
-
-    const w = 2048;
-    const h = 1024;
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-
-    const ink = isLight ? '46, 38, 30' : '240, 234, 224';
-
-    ctx.fillStyle = `rgba(${ink}, 1.0)`;
-    ctx.font = '200 620px "Helvetica Neue", "Inter", Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(album.monthNum || '01', w * 0.5, h * 0.47);
-
-    ctx.fillStyle = `rgba(${ink}, 0.72)`;
-    ctx.font = '500 50px "SF Mono", Menlo, monospace';
-    const sub = `${album.monthShort || 'JAN'}   ·   ${album.year || '2026'}   ·   ${album.monthZh || ''}`;
-    ctx.fillText(sub, w * 0.5, h * 0.84);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    watermarkCache.set(key, tex);
-    return tex;
-  }
-
-  const watermarkMat = new THREE.MeshBasicMaterial({
-    transparent: true,
-    opacity: 0.0,
-    depthWrite: false,
-    fog: false,
-  });
-  const watermarkMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 4.5), watermarkMat);
-  watermarkMesh.position.set(0, 0.85, -4.76);
-  stageGroup.add(watermarkMesh);
-
   scene.add(stageGroup);
 
   let currentThemeIsLight = true;
@@ -610,21 +529,12 @@ export function createListeningStage(scene, options = {}) {
   let targetContactScaleX = 1.0;
   let targetContactOpacity = 0.0;
 
-  let targetWatermarkOpacity = 0.0;
-  let targetWatermarkY = 0.85;
-  let activeWatermarkAlbum = null;
-
   function applyTheme(themeId) {
     const cfg = STUDIO_THEMES[themeId] || STUDIO_THEMES['warm-oak'];
     currentThemeIsLight = cfg.isLight;
 
-    wallMat.map = wallTextures[cfg.tableStyle];
-    wallMat.color.set(cfg.wallTint);
-    wallMat.needsUpdate = true;
-
-    pierMat.map = wallTextures[cfg.tableStyle];
-    pierMat.color.set(cfg.pierColor);
-    pierMat.needsUpdate = true;
+    room.setTheme(cfg.id);
+    finish.value = cfg.tableStyle === 'walnut' ? 2 : cfg.tableStyle === 'stone' ? 1 : 0;
 
     tableMat.map = tableTextures[cfg.tableStyle];
     tableMat.bumpMap = tableTextures[cfg.tableStyle];
@@ -650,22 +560,13 @@ export function createListeningStage(scene, options = {}) {
     dustMat.color.set(cfg.dustColor);
     dustMat.opacity = cfg.dustOpacity;
 
-    wallCreviceMat.opacity = cfg.isLight ? 0.62 : 0.92;
     plinthAoMat.opacity = cfg.isLight ? 0.22 : 0.48;
 
     baseShadowOpacity = cfg.shadowOpacity;
     targetShadowPlaneOpacity = targetContactOpacity > 0.05 ? 0.0 : cfg.shadowOpacity;
     shadowMat.opacity = targetShadowPlaneOpacity;
 
-    if (activeWatermarkAlbum) {
-      watermarkMat.map = getWatermarkTexture(activeWatermarkAlbum, currentThemeIsLight);
-      watermarkMat.needsUpdate = true;
-    }
   }
-
-  function setMoodAccent() {}
-
-  function setPlinthOffsetZ() {}
 
   function setPlinthVisible(visible) {
     targetPlinthY = visible ? PLINTH_SHOWN_Y : PLINTH_HIDDEN_Y;
@@ -675,36 +576,15 @@ export function createListeningStage(scene, options = {}) {
     targetPuckY = visible ? TABLE_Y : PUCK_HIDDEN_Y;
   }
 
-  function setHeroContactShadow(x, z, widthScale, opacity) {
+  function setHeroContactShadow(x, z, widthScale, opacity, grounded = false) {
     targetContactX = x;
     targetContactZ = z;
     targetContactScaleX = widthScale;
     targetContactOpacity = opacity;
-    targetShadowPlaneOpacity = opacity > 0.05 ? 0.0 : baseShadowOpacity;
-  }
-
-  function setWatermarkMonth(album, opacity = 0.065, yPos = 0.85, resetSlide = false) {
-    if (!album || opacity <= 0.001) {
-      targetWatermarkOpacity = 0.0;
-      return;
-    }
-    const key = `${album.id}-${currentThemeIsLight ? 'L' : 'D'}`;
-    if (key !== currentWatermarkKey) {
-      currentWatermarkKey = key;
-      activeWatermarkAlbum = album;
-      watermarkMat.map = getWatermarkTexture(album, currentThemeIsLight);
-      watermarkMat.needsUpdate = true;
-      if (resetSlide) {
-        watermarkMesh.position.y = yPos - 0.3;
-        watermarkMat.opacity = Math.min(watermarkMat.opacity, 0.01);
-      }
-    }
-    targetWatermarkOpacity = opacity;
-    targetWatermarkY = yPos;
+    targetShadowPlaneOpacity = !grounded && opacity > 0.05 ? 0.0 : baseShadowOpacity;
   }
 
   function update(dt, elapsed = 0) {
-    const factor = 1 - Math.exp(-3.8 * dt);
     const fastFactor = 1 - Math.exp(-7.2 * dt);
 
     plinthGroup.position.y = THREE.MathUtils.lerp(plinthGroup.position.y, targetPlinthY, fastFactor);
@@ -725,7 +605,7 @@ export function createListeningStage(scene, options = {}) {
       targetContactScaleX,
       fastFactor
     );
-    const themeShadowBoost = currentThemeIsLight ? 0.56 : 0.9;
+    const themeShadowBoost = currentThemeIsLight ? 0.94 : 1.0;
     contactMat.opacity = THREE.MathUtils.lerp(
       contactMat.opacity,
       targetContactOpacity * themeShadowBoost,
@@ -735,17 +615,6 @@ export function createListeningStage(scene, options = {}) {
       shadowMat.opacity,
       targetShadowPlaneOpacity,
       fastFactor
-    );
-
-    watermarkMesh.position.y = THREE.MathUtils.lerp(
-      watermarkMesh.position.y,
-      targetWatermarkY,
-      factor
-    );
-    watermarkMat.opacity = THREE.MathUtils.lerp(
-      watermarkMat.opacity,
-      targetWatermarkOpacity,
-      factor
     );
 
     // Gentle atmospheric sunbeam dust drift
@@ -765,12 +634,10 @@ export function createListeningStage(scene, options = {}) {
   return {
     stageGroup,
     applyTheme,
-    setMoodAccent,
-    setPlinthOffsetZ,
+    renderRoom: room.render,
     setPlinthVisible,
     setPropsVisible,
     setHeroContactShadow,
-    setWatermarkMonth,
     update,
   };
 }

@@ -69,8 +69,8 @@ export function createCdIridescentMaterial() {
         float hDotT = dot(H, tangDir);
 
         // Classic bowtie / cone-shaped specular highlight across a CD surface
-        float anisoTight = exp(-pow(hDotT * 7.5, 2.0));
-        float broadSpread = exp(-pow(hDotR * 1.45, 2.0));
+        float anisoTight = exp(-56.25 * hDotT * hDotT);
+        float broadSpread = exp(-2.1025 * hDotR * hDotR);
 
         // Optical path difference drives spectral wavelength shift
         float phase = abs(hDotR) * 2.15 + r * 0.42 + dot(N, V) * 0.55;
@@ -105,7 +105,8 @@ export function createCdIridescentMaterial() {
         float dataMask = smoothstep(0.34, 0.37, r) * (1.0 - smoothstep(0.975, 0.995, r));
 
         // Subtle concentric micro-track shimmer (tracks become subtly visible under angle)
-        float grooves = 0.96 + 0.04 * sin(r * 420.0 + uSpinAngle * 2.0);
+        float grooveVisibility = 1.0 - smoothstep(1.0, 3.14, fwidth(r) * 420.0);
+        float grooves = 0.96 + 0.04 * grooveVisibility * sin(r * 420.0 + uSpinAngle * 2.0);
         float trackBands = 0.96 + 0.04 * sin(r * 38.0);
 
         // Fresnel environment sheen

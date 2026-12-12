@@ -12,12 +12,21 @@ export class CdAudioEngine {
     this.masterGain = null;
     this.analyser = null;
     this.freqData = null;
+    this.bandLevels = new Float32Array(5);
 
     this.currentAlbum = null;
+    this.activeTrack = null;
+    this.tourDecks = [];
     this.isPlaying = false;
+    this.hasStarted = false;
+    this.introTimer = null;
+    this.stopTimer = null;
     this.mode = 'synth'; // 'synth' | 'file'
 
-    // Map of albumId -> { url, filename, audioEl, sourceNode }
+    this.outgoing = null;
+    this.fadeTimer = null;
+    this.requestId = 0;
+    // Each file has an independent fader before the shared volume and EQ.
     this.customTracks = new Map();
 
     // Synth loop scheduler state
@@ -37,8 +46,13 @@ export class CdAudioEngine {
       this.masterGain.gain.value = 0.0;
 
       this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 128;
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.72;
+      this.analyser.maxDecibels = -16;
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      const binWidth = this.ctx.sampleRate / this.analyser.fftSize;
+      this.bandEdges = [50, 200, 550, 1800, 5400, 12500].map(hz =>
+        Math.min(this.freqData.length, Math.max(1, Math.round(hz / binWidth))));
 
       this.masterGain.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
@@ -167,9 +181,6 @@ export class CdAudioEngine {
   }
 
   /**
-   * Attaches a user-supplied MP3/WAV/M4A file to a specific album
-   */
-  /**
    * Registers a static audio URL (e.g. public/audio/01.mp3) to be attached lazily on first play,
    * so no AudioContext is created before a user gesture.
    */
@@ -180,21 +191,69 @@ export class CdAudioEngine {
     }
   }
 
+  // Keep two media elements for the whole tour. Both receive the initiating
+  // gesture, including on WebKit where permission is per media element.
+  prepareTour(albums) {
+    this._ensureContext();
+    if (this.tourDecks.includes(this.activeTrack)) this._stopImmediate();
+    const playable = albums.filter(a => this.pendingUrls?.has(a.id) || this.customTracks.has(a.id));
+    for (let i = 0; i < Math.min(2, playable.length); i++) {
+      if (!this.tourDecks[i]) {
+        const audioEl = new Audio();
+        audioEl.loop = true;
+        audioEl.crossOrigin = 'anonymous';
+        audioEl.preload = 'auto';
+        this.tourDecks[i] = { audioEl, ...this._connectMedia(audioEl) };
+      }
+      const deck = this.tourDecks[i];
+      this._loadTourTrack(deck, playable[i]);
+      this._resetGain(deck, 0);
+      deck.audioEl.play().catch(() => {});
+      deck.audioEl.pause();
+    }
+  }
+
+  _loadTourTrack(deck, album) {
+    const source = this.customTracks.get(album.id) || this.pendingUrls?.get(album.id);
+    if (!source) return;
+    if (source.url !== deck.url || deck.audioEl.error) {
+      deck.url = source.url;
+      deck.audioEl.src = source.url;
+    }
+    deck.album = album;
+    return deck;
+  }
+
+  preloadTourAlbum(album) {
+    const ready = this.tourDecks.find(deck => deck.album === album);
+    if (ready) return ready;
+    const free = this.tourDecks.find(deck => deck !== this.activeTrack && deck !== this.outgoing);
+    if (free) return this._loadTourTrack(free, album);
+    // Both decks can be audible when the next month is scheduled.
+    this.queuedAlbum = album;
+  }
+
+  _connectMedia(audioEl) {
+    const sourceNode = this.ctx.createMediaElementSource(audioEl);
+    const gain = this.ctx.createGain();
+    sourceNode.connect(gain).connect(this.masterGain);
+    return { sourceNode, gain };
+  }
+
   _attachPendingUrl(albumId) {
     const pending = this.pendingUrls && this.pendingUrls.get(albumId);
     if (!pending || this.customTracks.has(albumId)) return;
     this.pendingUrls.delete(albumId);
-    const audioEl = new Audio(pending.url);
+    const audioEl = new Audio();
     audioEl.loop = true;
     audioEl.crossOrigin = 'anonymous';
     audioEl.preload = 'auto';
-    const sourceNode = this.ctx.createMediaElementSource(audioEl);
-    sourceNode.connect(this.masterGain);
+    audioEl.src = pending.url;
     this.customTracks.set(albumId, {
       url: pending.url,
       filename: pending.displayName || '',
       audioEl,
-      sourceNode,
+      ...this._connectMedia(audioEl),
       isStatic: true,
     });
   }
@@ -205,6 +264,8 @@ export class CdAudioEngine {
     const existing = this.customTracks.get(albumId);
     if (existing) {
       existing.audioEl.pause();
+      existing.sourceNode.disconnect();
+      existing.gain.disconnect();
       if (!existing.isStatic) URL.revokeObjectURL(existing.url);
     }
 
@@ -212,52 +273,116 @@ export class CdAudioEngine {
     const audioEl = new Audio(url);
     audioEl.loop = true;
     audioEl.crossOrigin = 'anonymous';
-    const sourceNode = this.ctx.createMediaElementSource(audioEl);
-    sourceNode.connect(this.masterGain);
-
     const cleanName = file.name.replace(/\.[^/.]+$/, '');
     this.customTracks.set(albumId, {
       url,
       filename: cleanName,
       audioEl,
-      sourceNode,
+      ...this._connectMedia(audioEl),
     });
-
-    // If this album is currently playing, switch immediately to the uploaded track
-    if (this.currentAlbum && this.currentAlbum.id === albumId && this.isPlaying) {
-      this._stopSynth();
-      this.mode = 'file';
-      audioEl.currentTime = 0;
-      audioEl.play().catch(() => {});
-    }
 
     return cleanName;
   }
 
   getTrackDisplayName(album) {
-    const custom = this.customTracks.get(album.id);
-    return custom ? custom.filename : album.trackTitle;
+    return album.trackTitle || this.customTracks.get(album.id)?.filename;
   }
 
-  /**
-   * Starts playing the given album smoothly (fade-in coupled to lid open)
-   */
-  playAlbum(album) {
+  // Leave the previous recording audible through the hinge animation and
+  // any buffering. Only start fading once the new media clock is running.
+  cueAlbum(album, autoplay, introMs, { fade = 0, start } = {}) {
     this._ensureContext();
-
-    if (this.currentAlbum && this.currentAlbum.id !== album.id) {
+    clearTimeout(this.introTimer);
+    clearTimeout(this.stopTimer);
+    this.queuedAlbum = null;
+    this._finishFade();
+    const tour = start !== undefined;
+    if (!tour) this._attachPendingUrl(album.id);
+    const track = tour ? this.preloadTourAlbum(album) : this.customTracks.get(album.id);
+    const previous = this.activeTrack;
+    if (fade && autoplay && previous && track && previous !== track && this.isAdvancing) {
+      this.outgoing = previous;
+      this._resetGain(track, 0);
+    } else {
       this._stopImmediate();
+      if (track) this._resetGain(track, 1);
     }
+    this.requestId++;
     this.currentAlbum = album;
+    this.activeTrack = track;
+    this.hasStarted = false;
+    this.isPlaying = autoplay;
+    if (!autoplay) return;
+    if (track && tour) {
+      const duration = track.audioEl.duration;
+      track.audioEl.currentTime = start >= duration - 2 ? 0 : start;
+    }
+    if (!introMs || !track) return this._playCued(fade);
+    if (!tour) {
+      // Prime media playback synchronously with the user's opening gesture.
+      track.audioEl.play().catch(() => {});
+      track.audioEl.pause();
+    }
+    this.introTimer = setTimeout(() => this._playCued(fade), introMs);
+  }
+
+  _resetGain(track, value) {
+    const now = this.ctx.currentTime;
+    track.gain.gain.cancelScheduledValues(now);
+    track.gain.gain.setValueAtTime(value, now);
+  }
+
+  _finishFade() {
+    clearTimeout(this.fadeTimer);
+    if (!this.outgoing) return;
+    this.outgoing.audioEl.pause();
+    this._resetGain(this.outgoing, 1);
+    this.outgoing = null;
+    if (this.activeTrack) this._resetGain(this.activeTrack, 1);
+    if (this.queuedAlbum) {
+      this.preloadTourAlbum(this.queuedAlbum);
+      this.queuedAlbum = null;
+    }
+  }
+
+  _crossfade(incoming, seconds) {
+    const now = this.ctx.currentTime;
+    const outgoing = this.outgoing;
+    this._resetGain(outgoing, 1);
+    this._resetGain(incoming, 0);
+    // Equal power for unrelated recordings. Piecewise ramps can be cancelled
+    // immediately on pause, skip or a new opening gesture.
+    for (let i = 1; i <= 32; i++) {
+      const t = i / 32;
+      const angle = t * Math.PI / 2;
+      incoming.gain.gain.linearRampToValueAtTime(Math.sin(angle), now + seconds * t);
+      outgoing.gain.gain.linearRampToValueAtTime(Math.cos(angle), now + seconds * t);
+    }
+    this.fadeTimer = setTimeout(() => this._finishFade(), seconds * 1000 + 60);
+  }
+
+  get isAdvancing() {
+    if (!this.isPlaying || !this.hasStarted) return false;
+    const track = this.activeTrack;
+    return !track || (!track.audioEl.paused && track.audioEl.readyState >= 3);
+  }
+
+  _playCued(fade = 0) {
+    this._ensureContext();
+    clearTimeout(this.introTimer);
+    clearTimeout(this.stopTimer);
+
+    const album = this.currentAlbum;
     this.isPlaying = true;
+    const requestId = ++this.requestId;
+    if (!fade) this._finishFade();
 
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
     this.masterGain.gain.linearRampToValueAtTime(0.72, now + 0.65);
 
-    this._attachPendingUrl(album.id);
-    const custom = this.customTracks.get(album.id);
+    const custom = this.activeTrack;
     if (custom) {
       this.mode = 'file';
       this._stopSynth();
@@ -273,9 +398,18 @@ export class CdAudioEngine {
           // ignore if metadata not loaded yet
         }
       }
-      custom.audioEl.play().catch(() => {});
+      custom.audioEl.play().then(() => {
+        if (requestId !== this.requestId || !this.isPlaying) return;
+        this.hasStarted = true;
+        if (this.outgoing) this._crossfade(custom, fade);
+      }).catch((err) => {
+        if (err.name === 'AbortError' || requestId !== this.requestId || !this.isPlaying) return;
+        this.stopSmooth();
+        this.onPlayError?.();
+      });
     } else {
       this.mode = 'synth';
+      this.hasStarted = true;
       this._startSynth(album);
     }
   }
@@ -284,6 +418,7 @@ export class CdAudioEngine {
    * Smoothly fades out & pauses audio (coupled to closing the lid or clicking Back)
    */
   stopSmooth(fadeSeconds = 0.55) {
+    clearTimeout(this.introTimer);
     if (!this.ctx || !this.isPlaying) {
       this.isPlaying = false;
       return;
@@ -294,25 +429,20 @@ export class CdAudioEngine {
     this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
     this.masterGain.gain.linearRampToValueAtTime(0.0001, now + fadeSeconds);
 
-    const albumAtStop = this.currentAlbum;
-    setTimeout(() => {
-      if (!this.isPlaying) {
-        this._stopSynth();
-        if (albumAtStop) {
-          const custom = this.customTracks.get(albumAtStop.id);
-          if (custom) custom.audioEl.pause();
-        }
-      }
+    this.stopTimer = setTimeout(() => {
+      if (!this.isPlaying) this._stopImmediate();
     }, Math.round(fadeSeconds * 1000) + 60);
   }
 
   togglePlayPause() {
     if (!this.currentAlbum) return false;
     if (this.isPlaying) {
-      this.stopSmooth(0.28);
+      clearTimeout(this.introTimer);
+      this.isPlaying = false;
+      this._stopImmediate();
       return false;
     } else {
-      this.playAlbum(this.currentAlbum);
+      this._playCued();
       return true;
     }
   }
@@ -320,9 +450,12 @@ export class CdAudioEngine {
   seekToFraction(frac) {
     if (!this.currentAlbum) return;
     const clamped = Math.max(0, Math.min(1, frac));
-    const custom = this.customTracks.get(this.currentAlbum.id);
-    if (custom && custom.audioEl.duration && Number.isFinite(custom.audioEl.duration)) {
-      custom.audioEl.currentTime = clamped * custom.audioEl.duration;
+    const custom = this.activeTrack;
+    if (custom) {
+      const { duration } = this.getProgress();
+      if (!duration) return;
+      custom.audioEl.currentTime = clamped * duration;
+      this.hasStarted = true;
     } else {
       this.synthElapsed = clamped * this.synthDuration;
       if (this.ctx) {
@@ -333,10 +466,11 @@ export class CdAudioEngine {
 
   getProgress() {
     if (!this.currentAlbum) return { current: 0, duration: 90, fraction: 0 };
-    const custom = this.customTracks.get(this.currentAlbum.id);
-    if (custom && custom.audioEl.duration && Number.isFinite(custom.audioEl.duration)) {
+    const custom = this.activeTrack;
+    if (custom) {
       const current = custom.audioEl.currentTime;
-      const duration = custom.audioEl.duration;
+      const duration = Number.isFinite(custom.audioEl.duration)
+        ? custom.audioEl.duration : (this.currentAlbum.lyrics ? 30 : 0);
       return { current, duration, fraction: duration > 0 ? current / duration : 0 };
     }
     if (this.isPlaying && this.ctx) {
@@ -355,15 +489,32 @@ export class CdAudioEngine {
   getAudioPulse() {
     if (!this.analyser || !this.isPlaying) return 0;
     this.analyser.getByteFrequencyData(this.freqData);
-    let sum = 0;
-    const bins = Math.min(20, this.freqData.length);
-    for (let i = 0; i < bins; i++) sum += this.freqData[i];
-    return Math.min(1, sum / (bins * 170));
+    // The printed meter and reflections share one spectrum, including during a mix.
+    let total = 0;
+    for (let i = 0; i < this.bandLevels.length; i++) {
+      const from = this.bandEdges[i];
+      const to = this.bandEdges[i + 1];
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += this.freqData[j];
+      const level = sum / Math.max(1, to - from) / 255;
+      this.bandLevels[i] = Math.min(1, level * level * (1.1 + i * 0.26));
+      total += level;
+    }
+    return Math.min(1, total / this.bandLevels.length * 1.3);
   }
 
   _stopImmediate() {
+    this.requestId++;
+    this.queuedAlbum = null;
+    this._finishFade();
     this._stopSynth();
     this.customTracks.forEach((entry) => entry.audioEl.pause());
+    this.tourDecks.forEach((deck) => deck.audioEl.pause());
+    if (this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(0, now);
+    }
   }
 
   _stopSynth() {
