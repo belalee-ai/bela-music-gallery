@@ -702,3 +702,25 @@ body[data-theme="dark"] {
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Keep the same twelve tracks readable without script or a WebGL context. */
+.catalog-intro { display: none; }
+body.catalog-only { overflow-y: auto; user-select: text; padding: 32px 18px; }
+.catalog-only > :not(#gallery-masthead,#editor-drawer) { display: none; }
+.catalog-only #gallery-masthead,
+.catalog-only #editor-drawer {
+  display: flex;
+  position: static;
+  visibility: visible;
+  opacity: 1;
+  max-width: 540px;
+  margin: 0 auto 24px;
+  padding: 0;
+  background: none;
+}
+.catalog-only #gallery-masthead::before,
+.catalog-only :is(.paper-close,.archive-tools,.catalog-grip,.catalog-record img) { display: none; }
+.catalog-only .liner-panel { width: 100%; max-height: none; padding-bottom: 16px; animation: none; }
+.catalog-only .catalog-intro { display: block; color: var(--pencil); line-height: 1.8; margin-bottom: 14px; }
+.catalog-only .catalog-record { grid-template-columns: minmax(0,1fr); }
+.catalog-only #editor-drawer .drawer-month-btn { opacity: 1; pointer-events: none; }

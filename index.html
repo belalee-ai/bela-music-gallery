@@ -3,27 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Bela Records · 2026 年度唱片集</title>
+    <!-- gallery-head -->
     <meta name="application-name" content="Bela Records" />
-    <meta name="description" content="在 Bela Records 打开 12 张 3D 唱片，按月听完这一年。也可以挑一首歌，写张卡片，做成声音礼盒送给朋友。" />
-    <meta property="og:title" content="Bela Records · 年度唱片集与声音礼盒" />
-    <meta property="og:description" content="打开唱片盒听歌，也可以把一首歌和一封信一起送出去。" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231c1917'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23f6f1e8'/%3E%3C/svg%3E" />
+    <meta name="author" content="李贝拉Bela" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="author" href="https://github.com/belalee-ai" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preload" as="fetch" href="./models/jewel_case.glb" crossorigin />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/giftMailer.css" />
     <link rel="stylesheet" href="/src/sleeves.css" />
   </head>
-  <body data-theme="light" aria-busy="true">
-    <div id="canvas-container"></div>
+  <body data-theme="light" class="catalog-only">
+    <script>
+      document.body.classList.remove('catalog-only');
+      document.body.setAttribute('aria-busy', 'true');
+    </script>
+    <main id="canvas-container" aria-label="3D 互动唱片集"></main>
     <!-- Subtle 35mm optical film grain & lens vignette unifying 3D CDs + physical studio -->
     <div class="film-overlay" aria-hidden="true"></div>
 
     <header id="gallery-masthead" class="gallery-masthead">
       <span class="label-mark" aria-hidden="true"></span>
-      <div class="label-text">
+      <h1 class="label-text">
         <span class="masthead-year" id="masthead-year">Bela Records</span>
         <span class="masthead-sub" id="masthead-sub">2026 年度唱片集</span>
-      </div>
+      </h1>
     </header>
 
     <!-- Quiet Gift-Mode Action Bar (ONLY shown when viewing a received #gift=... box) -->
@@ -198,7 +203,8 @@
           <button type="button" data-close id="btn-close-editor" class="paper-close" aria-label="关闭编辑面板">×</button>
         </header>
         <section id="catalog-page">
-          <div class="drawer-months" id="drawer-months" role="group" aria-label="唱片顺序，拖动右侧手柄或按 Alt 加上下方向键排序"></div>
+          <p class="catalog-intro">每月一首歌，十二张唱片串起 2026 年。开启 JavaScript 并使用支持 WebGL 2 的浏览器，就能开盒试听、查看同步歌词，或给朋友寄一份带手写签名的声音礼盒。</p>
+          <div class="drawer-months" id="drawer-months" role="group" aria-label="唱片顺序，拖动右侧手柄或按 Alt 加上下方向键排序"><!-- gallery-tracks --></div>
           <span id="catalog-status" class="catalog-status" role="status"></span>
           <details class="archive-tools">
             <summary>管理曲目资料</summary>
@@ -276,7 +282,7 @@
         <div class="mailer-pocket">
           <div class="mailer-paper">
             <div class="gift-letter">
-              <h1 id="gift-env-to"><span>给</span> <bdi id="gift-env-name">你</bdi></h1>
+              <h2 id="gift-env-to"><span>给</span> <bdi id="gift-env-name">你</bdi></h2>
               <p id="gift-env-greeting" dir="auto"></p>
               <div id="gift-env-from" dir="auto"></div>
             </div>
@@ -434,6 +440,13 @@
     <!-- Subtle Floating Status Toast -->
     <div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module">
+      import('./src/main.js').catch(error => {
+        console.error('无法启动 3D 唱片集', error);
+        document.body.removeAttribute('aria-busy');
+        document.body.className = 'catalog-only';
+        for (const element of document.body.children) element.inert = false;
+      });
+    </script>
   </body>
 </html>

@@ -11,3 +11,5 @@ references/
 *.MP4
 *.mov
 *.MOV
+
+.wrangler/

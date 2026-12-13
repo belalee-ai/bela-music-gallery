@@ -1140,19 +1140,10 @@ function coverSource(idx) {
     ? ASSET_BASE + 'covers/02.jpg' : cover ? ASSET_BASE + cover : '');
 }
 
-const drawerMonthButtons = activeGift ? [] : albums.map((album, idx) => {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'drawer-month-btn';
-  btn.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
-  btn.innerHTML = `<span class="catalog-number">${idx + 1}月</span>
-    <span class="catalog-record">
-      <img alt="" draggable="false"><span class="catalog-track"><strong></strong><small></small></span>
-      <span class="catalog-grip" aria-hidden="true" title="拖动排序"></span>
-    </span>`;
+const drawerMonthButtons = activeGift ? [] : Array.from(drawerMonthsEl.children);
+drawerMonthButtons.forEach((btn, idx) => {
+  btn.disabled = false;
   btn.addEventListener('click', () => loadMonthIntoEditor(idx));
-  drawerMonthsEl.appendChild(btn);
-  return btn;
 });
 
 function updateCatalogRow(idx) {
