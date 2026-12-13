@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isGroupPortrait } from '../coverCrop.js';
 
 const SIZE = 1024;
 const INSET = 84;
@@ -101,7 +102,7 @@ export function createLyricPaper(album, cover) {
   let x = INSET;
   if (cover) {
     // This is the original square portrait, including the area under the spindle.
-    const h = cover.src.endsWith('/02-full.png') ? cover.height * 0.78 : cover.height;
+    const h = isGroupPortrait(cover.src) ? cover.height * 0.78 : cover.height;
     const w = 110 * cover.width / h;
     ctx.drawImage(cover, 0, 0, cover.width, h, INSET, 850, w, 110);
     x += w + 32;

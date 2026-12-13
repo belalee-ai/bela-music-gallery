@@ -12,3 +12,8 @@ export function normalizeCoverFrame(frame) {
   const y = clamp(frame[1]);
   return x || y || zoom !== 100 ? [x, y, zoom] : null;
 }
+
+// Earlier gift links still refer to the PNG. Both files use the same framing.
+export function isGroupPortrait(cover) {
+  return /(?:^|\/)covers\/02-full\.(?:png|webp)$/.test(cover);
+}

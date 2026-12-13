@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isGroupPortrait } from '../coverCrop.js';
 
 // All radii here are fractions of the label diameter. The silver band itself
 // is lit on the mesh, so it must not also be painted over the photograph.
@@ -761,7 +762,7 @@ export function photoCenter(cover) {
 export function drawDiscPhoto(ctx, size, img, cover, frame) {
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
-  if (cover === 'covers/02-full.png') {
+  if (isGroupPortrait(cover)) {
     // The earlier square cut both outer portraits off. Preserve the full
     // width of the original photograph, excluding the player UI underneath.
     const w = img.naturalWidth || img.width;

@@ -7,7 +7,7 @@ import { ALBUMS as DEFAULT_ALBUMS } from './albums.js';
 import { setPanelOpen } from './panels.js';
 import { enableCatalogSort } from './catalogSort.js';
 import { createCoverFraming } from './coverFraming.js';
-import { normalizeCoverFrame } from './coverCrop.js';
+import { isGroupPortrait, normalizeCoverFrame } from './coverCrop.js';
 import { createPolycarbonateMaps, drawDiscPhoto } from './materials/cdTextures.js';
 import { createSharedCaseResources, createCdCase, loadJewelCaseModel } from './geometry/jewelCase.js';
 import { createPackageRenderer } from './geometry/giftPackage.js';
@@ -1136,7 +1136,7 @@ function coverSource(idx) {
     art.thumb = thumb.toDataURL('image/jpeg', 0.9);
   }
   // The group portrait has a separate full-width source for the CD print.
-  return art.thumb || upload?.src || (cover === 'covers/02-full.png'
+  return art.thumb || upload?.src || (isGroupPortrait(cover)
     ? ASSET_BASE + 'covers/02.jpg' : cover ? ASSET_BASE + cover : '');
 }
 

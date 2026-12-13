@@ -6,6 +6,7 @@
       "audio": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/0d/cb/f3/0dcbf381-7cbf-78b8-7f74-d5789adf65a1/mzaf_17081805577020235844.plus.aac.p.m4a",
       "title": "Appetite For Destruction",
       "artist": "Guns N' Roses",
+      "artistType": "MusicGroup",
       "trackTitle": "Sweet Child O' Mine",
       "lyrics": {
         "id": 8923873,
@@ -34,6 +35,7 @@
       "audio": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4b/83/09/4b8309c3-e3b2-10bd-ea80-ec017d832503/mzaf_9752264660400108875.plus.aac.p.m4a",
       "title": "A Night At The Opera",
       "artist": "Queen",
+      "artistType": "MusicGroup",
       "trackTitle": "Bohemian Rhapsody",
       "lyrics": {
         "id": 3204719,
@@ -58,10 +60,11 @@
       "chorusStartSec": 0
     },
     "02": {
-      "cover": "covers/02-full.png",
+      "cover": "covers/02-full.webp",
       "audio": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/3f/37/f1/3f37f140-279f-cbae-5b49-70a0cf91366a/mzaf_1439720216293277449.plus.aac.p.m4a",
       "title": "北上列车",
       "artist": "纵贯线",
+      "artistType": "MusicGroup",
       "trackTitle": "公路",
       "lyrics": {
         "id": 17685118,
@@ -76,6 +79,7 @@
       "audio": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/d8/66/c6/d866c65c-ffc6-6123-9c69-d8e61c0edb6c/mzaf_4769988357031528155.plus.aac.p.m4a",
       "title": "天兵",
       "artist": "兄弟本色",
+      "artistType": "MusicGroup",
       "trackTitle": "Fly Out",
       "lyrics": {
         "id": 8864169,

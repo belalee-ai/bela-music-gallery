@@ -15,6 +15,7 @@ export function galleryHtml(html) {
   const songs = ALBUMS.map(({ monthNum, trackTitle, artist }) => ({
     name: months[monthNum]?.trackTitle || trackTitle,
     artist: months[monthNum]?.artist || artist,
+    artistType: months[monthNum]?.artistType || 'Person',
   }));
   const schema = {
     '@context': 'https://schema.org',
@@ -24,8 +25,8 @@ export function galleryHtml(html) {
     mainEntity: {
       '@type': 'MusicPlaylist', name: 'Bela Records · 2026 年度唱片集',
       numTracks: songs.length,
-      track: songs.map(({ name, artist }) => ({
-        '@type': 'MusicRecording', name, byArtist: { '@type': 'MusicGroup', name: artist },
+      track: songs.map(({ name, artist, artistType }) => ({
+        '@type': 'MusicRecording', name, byArtist: { '@type': artistType, name: artist },
       })),
     },
   };

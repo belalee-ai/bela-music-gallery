@@ -54,6 +54,15 @@
 
 曲目顺序、文字和原有封面的构图保存在当前浏览器。通过 **唱片目录 → 管理曲目资料 → 导出 JSON / 导入 JSON** 可以备份或还原。本机选取的图片和音频只在当前页面使用，刷新后需要重新选择，文件不会打包进 JSON 或礼盒链接。
 
+## 发布到正式站
+
+[正式站][home] 使用 Cloudflare Worker `bela-music-gallery`。合并或推送到 `main` 后，Workers Builds 从仓库根目录执行 `npm run build` 和 `npx wrangler deploy`，发布 `dist/`。预览分支未启用。可以在 GitHub 提交旁查看 **Workers Builds** 检查，在 Cloudflare 的「部署」中核对版本和流量。
+
+- 封面、场景贴图、礼盒素材、3D 模型和解码器都随仓库发布，不需要 R2。第三方试听和歌词仍从原服务加载。
+- 修改 [曲目清单](public/media.json) 会同步更新首页的文字目录和结构化数据。组合或乐队可以填 `"artistType": "MusicGroup"`，个人歌手省略该字段。换歌时一起检查歌手类型和歌词。
+- [GitHub Pages 旧地址](https://belalee-ai.github.io/bela-music-gallery/) 保留，方便已经发出的礼盒继续使用。两个域名的浏览器存档各自独立，可用「管理曲目资料」导出和导入 JSON。
+- 自动部署令牌仅有当前账户的 Workers 编辑权限，可更新该账户的其他 Worker。请只让可信人员合并到 `main`，不要在仓库中保存令牌。
+
 ## 本地运行
 
 在线体验无需登录或安装。浏览器需支持 WebGL 2 和 Web Audio。项目使用 Vite 6、原生 JavaScript 和 Three.js，已包含唱片盒模型和解码器。
@@ -96,11 +105,11 @@ npm run dev
 }
 ```
 
-3. 用 `npm run build` 和 `npm run preview` 检查效果。在仓库的 **Settings → Pages → Source** 选择 **GitHub Actions**，推送到 `main` 后，[部署工作流](.github/workflows/deploy.yml) 会发布 `dist/`。部署自己的副本时，记得同步替换本页的在线地址。
+3. 用 `npm run build` 和 `npm run preview` 检查效果。在仓库的 **Settings → Pages → Source** 选择 **GitHub Actions**，推送到 `main` 后，[部署工作流](.github/workflows/deploy.yml) 会发布 `dist/`。部署自己的副本时，记得替换本页的在线地址、`scripts/gallery-html.js` 和 `public/` 中的站点网址，并更新或移除 `wrangler.toml` 中的自定义域名。
 
 </details>
 
 内置歌曲使用 Apple Music 的 30 秒试听片段。搜歌、试听和 LRCLIB 同步歌词依赖网络与曲目可用性。歌词无法匹配时会保留开盒第一句。上传到公开仓库的文件对访客可见。
 
-[home]: https://belalee-ai.github.io/bela-music-gallery/
-[gift]: https://belalee-ai.github.io/bela-music-gallery/#gift=z.RVDLbtNAFP2Xy_b6NTOxa-_4A_auhaaO3UYkccg4iUQUqVQ0qqCUFoFSWlWlKpFYtKQLQiCP9mOIHWeVX4BJIlhdzT3nzLnnNKEOjoEQR-BAcvcuHV0BQlgFB-anD8ngAhC2JXTyNdm_XYwP04OT9KKbHnWnk8-_d_cAQcTgQINXS0rEnwFCIQ8O0DwvNDgg5AU4bhMkJ9m_yQY9QODgwGzYz773ZsMHQHgODmQPp9m3u-S-M9-7Tm-ukvHu_MOnbNBLjjuL8eVmOflyNht9nA7byfl58vZlctCev79cjA83y-ntddKdZP0f05-v0_4gu_81O3uVdrrZ8WR1oA8O-FE9qApNJ0pYKxbVSnkbEGp_fXfiuCIcTeO1fCFShCiqhbhWDoTKK5VioPpRSVstFC5EEAvtsSQ-qQb1QtAgxNDqTKOhRi0tNDQaUis0mK4Qyw4Vf4sHSm6L2Yqlc90PbYOaJtdKL3j41GDUtohODJPYlFgWY7ZaKdaEyrmvVtQSk935Ynl5HEdl2bOs8Gj0L2I26MnEb9qAsNMAp7kM-si3GacbK77rusREqnvoUgOJLaeFZMNDlxEklpw6UmO1p0xOHWnOw7XOQ_e_MoeGVFJT_rBETCRSywwk5hqxlghhSCWX2EilC12_qY1UMllOunheq-W1_gA
+[home]: https://2026-music-gallery.belaleeai.com/
+[gift]: https://2026-music-gallery.belaleeai.com/#gift=z.RVDLbtNAFP2Xy_b6NTOxa-_4A_auhaaO3UYkccg4iUQUqVQ0qqCUFoFSWlWlKpFYtKQLQiCP9mOIHWeVX4BJIlhdzT3nzLnnNKEOjoEQR-BAcvcuHV0BQlgFB-anD8ngAhC2JXTyNdm_XYwP04OT9KKbHnWnk8-_d_cAQcTgQINXS0rEnwFCIQ8O0DwvNDgg5AU4bhMkJ9m_yQY9QODgwGzYz773ZsMHQHgODmQPp9m3u-S-M9-7Tm-ukvHu_MOnbNBLjjuL8eVmOflyNht9nA7byfl58vZlctCev79cjA83y-ntddKdZP0f05-v0_4gu_81O3uVdrrZ8WR1oA8O-FE9qApNJ0pYKxbVSnkbEGp_fXfiuCIcTeO1fCFShCiqhbhWDoTKK5VioPpRSVstFC5EEAvtsSQ-qQb1QtAgxNDqTKOhRi0tNDQaUis0mK4Qyw4Vf4sHSm6L2Yqlc90PbYOaJtdKL3j41GDUtohODJPYlFgWY7ZaKdaEyrmvVtQSk935Ynl5HEdl2bOs8Gj0L2I26MnEb9qAsNMAp7kM-si3GacbK77rusREqnvoUgOJLaeFZMNDlxEklpw6UmO1p0xOHWnOw7XOQ_e_MoeGVFJT_rBETCRSywwk5hqxlghhSCWX2EilC12_qY1UMllOunheq-W1_gA
