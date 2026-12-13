@@ -47,7 +47,8 @@ export class CdAudioEngine {
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 1024;
-      this.analyser.smoothingTimeConstant = 0.72;
+      // Keep the leading edge of a drum hit. The meter controls its own decay.
+      this.analyser.smoothingTimeConstant = 0.37;
       this.analyser.maxDecibels = -16;
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
       const binWidth = this.ctx.sampleRate / this.analyser.fftSize;

@@ -4,8 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Bela Records · 2026 年度唱片集</title>
+    <meta name="application-name" content="Bela Records" />
+    <meta name="description" content="在 Bela Records 打开 12 张 3D 唱片，按月听完这一年。也可以挑一首歌，写张卡片，做成声音礼盒送给朋友。" />
+    <meta property="og:title" content="Bela Records · 年度唱片集与声音礼盒" />
+    <meta property="og:description" content="打开唱片盒听歌，也可以把一首歌和一封信一起送出去。" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231c1917'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%23f6f1e8'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/giftMailer.css" />
     <link rel="stylesheet" href="/src/sleeves.css" />
   </head>
   <body data-theme="light" aria-busy="true">
@@ -17,17 +22,17 @@
       <span class="label-mark" aria-hidden="true"></span>
       <div class="label-text">
         <span class="masthead-year" id="masthead-year">Bela Records</span>
-        <span class="masthead-sub" id="masthead-sub">2026 &nbsp; / &nbsp; 年度唱片集</span>
+        <span class="masthead-sub" id="masthead-sub">2026 年度唱片集</span>
       </div>
     </header>
 
     <!-- Quiet Gift-Mode Action Bar (ONLY shown when viewing a received #gift=... box) -->
     <div id="gift-nav-bar" class="gift-nav-bar hidden">
-      <button id="btn-reply-disc" class="gift-pill-accent" type="button" title="回刻一张 CD 装进 TA 的礼盒">
+      <button id="btn-reply-disc" class="gift-pill-accent" type="button" title="给送礼人回赠一张唱片">
         回赠唱片
       </button>
-      <button id="btn-exit-gift" class="gift-pill-subtle" type="button" title="回到 2026 原画廊">
-        回画廊
+      <button id="btn-exit-gift" class="gift-pill-subtle" type="button" title="回到 2026 年度唱片集">
+        回唱片集
       </button>
     </div>
 
@@ -188,16 +193,13 @@
     <div id="editor-drawer" class="editor-drawer hidden" role="dialog" aria-modal="true" aria-label="编辑年度唱片">
       <aside class="liner-panel" id="liner-panel">
         <header class="liner-head">
-          <div id="catalog-heading">
-            <span class="press-line">BELA &nbsp; / &nbsp; 2026</span>
-            <h2>唱片目录</h2>
-          </div>
+          <h2 id="catalog-heading">唱片目录</h2>
           <button type="button" id="editor-back" class="text-action" hidden>← &nbsp;唱片目录</button>
           <button type="button" data-close id="btn-close-editor" class="paper-close" aria-label="关闭编辑面板">×</button>
         </header>
         <section id="catalog-page">
-          <div class="catalog-legend press-line"><span>月份</span><span>曲目 / 歌手</span><span>12 张</span></div>
-          <div class="drawer-months" id="drawer-months"></div>
+          <div class="drawer-months" id="drawer-months" role="group" aria-label="唱片顺序，拖动右侧手柄或按 Alt 加上下方向键排序"></div>
+          <span id="catalog-status" class="catalog-status" role="status"></span>
           <details class="archive-tools">
             <summary>管理曲目资料</summary>
             <div class="archive-actions">
@@ -217,7 +219,7 @@
               </div>
             </div>
             <div class="sleeve-track">
-              <div class="sleeve-mini"><img id="editor-art" alt=""></div>
+              <button type="button" class="sleeve-mini" id="editor-cover" aria-label="调整盘面构图" aria-controls="drawer-frame" aria-expanded="false"><img id="editor-art" alt=""></button>
               <div class="field-row">
                 <label for="edit-title" class="field-label">歌名</label>
                 <input id="edit-title" type="text" class="field-input" maxlength="90" placeholder="输入歌名">
@@ -227,11 +229,12 @@
             </div>
             <div class="drawer-upload-row">
               <label class="file-label">换封面<input id="drawer-input-cover" type="file" accept="image/*"></label>
+              <button type="button" id="editor-adjust" aria-controls="drawer-frame" aria-expanded="false">调整封面</button>
               <label class="file-label">换音频<input id="drawer-input-audio" type="file" accept="audio/*"></label>
             </div>
             <div id="drawer-frame" class="cover-frame" hidden>
-              <span class="field-label">拖动画面，让人脸避开盘芯</span>
-              <canvas width="420" height="420"></canvas>
+              <span class="field-label">拖动调整位置，滚轮或双指缩放</span>
+              <canvas width="630" height="630"></canvas>
               <div class="frame-controls"></div>
             </div>
             <label class="field-row note-field">
@@ -266,27 +269,28 @@
       </div>
     </div>
 
-    <!-- Peel-to-Unseal Tactile Strip (appears ONLY on sealed unlocked CDs in Inspect mode) -->
-    <div id="unseal-bar" class="unseal-bar hidden" role="button" tabindex="0" aria-label="划开盲盒封条并播放">
-      <div class="unseal-track" id="unseal-track">
-        <div class="unseal-fill" id="unseal-fill"></div>
-        <div class="unseal-thumb" id="unseal-thumb">→</div>
-        <span class="unseal-label" id="unseal-label">向右划开封条 · 拆封听歌</span>
-      </div>
-    </div>
-
-    <!-- Recipient Opening Envelope Curtain (shown when opening a #gift=... link) -->
-    <div id="gift-curtain" class="gift-curtain hidden" aria-labelledby="gift-env-to" aria-modal="true" role="dialog">
+    <!-- Only the silver side faces out. Keep the recording private until unsealing. -->
+    <div id="gift-curtain" class="gift-curtain hidden" tabindex="-1" aria-labelledby="gift-env-to" aria-describedby="gift-env-greeting gift-env-from" aria-modal="true" role="dialog">
       <div class="gift-mailer">
-        <div class="gs-record" aria-hidden="true"></div>
-        <div class="gift-envelope-card">
-        <div class="mail-imprint press-line"><span>BELA &nbsp; / &nbsp; RECORDS</span><span id="gift-env-kicker"></span></div>
-        <h1 class="gift-env-to" id="gift-env-to">To 你</h1>
-        <p class="gift-env-greeting" id="gift-env-greeting">有些话，想让这首歌替我说。</p>
-        <div class="gift-env-from" id="gift-env-from">From Bela</div>
-        <button id="btn-open-gift-curtain" class="gift-env-open-btn" type="button">
-          拆开礼盒 →
-        </button>
+        <div class="mailer-disc" aria-hidden="true"></div>
+        <div class="mailer-pocket">
+          <div class="mailer-paper">
+            <div class="gift-letter">
+              <h1 id="gift-env-to"><span>给</span> <bdi id="gift-env-name">你</bdi></h1>
+              <p id="gift-env-greeting" dir="auto"></p>
+              <div id="gift-env-from" dir="auto"></div>
+            </div>
+          </div>
+          <button id="btn-open-gift-curtain" class="mailer-ribbon" type="button" disabled>
+            <span class="mailer-tie">
+              <span class="mailer-wax" aria-hidden="true"></span>
+              <span class="mailer-pull">拆开礼盒
+                <svg aria-hidden="true" viewBox="0 0 36 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 7h33m-8-6 8 6-8 6"/>
+                </svg>
+              </span>
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -296,42 +300,44 @@
       <div id="gift-studio" class="gs-modal" data-step="1">
         <header class="gs-header">
           <h2 id="gs-heading">声音礼盒</h2>
-          <button id="gs-close" type="button" class="paper-close" data-close aria-label="关闭礼盒工坊">×</button>
+          <button id="gs-close" type="button" class="paper-close" data-close aria-label="关闭声音礼盒">×</button>
         </header>
 
         <nav id="gs-progress" class="gs-progress" aria-label="制作步骤">
-          <button type="button" data-page="1"><span>01</span>选唱片</button>
-          <button type="button" data-page="2"><span>02</span>写内页</button>
-          <button type="button" data-page="3"><span>03</span>装盒</button>
+          <button type="button" data-page="1">选唱片</button>
+          <button type="button" data-page="2">写内页</button>
+          <button type="button" data-page="3">装盒</button>
         </nav>
 
         <div class="gs-contents">
           <section class="gs-leaf" aria-label="唱片预览">
-            <div class="gs-imprint press-line">
-              <span>BELA &nbsp; / &nbsp; RECORDS</span><span id="gs-edition"></span>
-            </div>
             <div class="gs-cover-scene">
               <div class="gs-jacket">
                 <div class="gs-record"></div>
                 <div class="gs-sleeve">
-                  <img id="gs-art" alt="">
+                  <button type="button" id="gs-picture" aria-label="调整封面大小和位置" hidden>
+                    <canvas id="gs-art" width="630" height="630"></canvas>
+                  </button>
                   <div id="gs-typography" hidden>
-                    <span class="press-line">BELA</span>
                     <strong></strong>
                     <span></span>
                   </div>
                 </div>
-                <div id="gs-band" class="gs-band" hidden></div>
               </div>
+            </div>
+            <div id="gs-parcel" hidden>
+              <canvas id="gs-packed-case" width="800" height="760" role="img" aria-label="装盒预览"></canvas>
             </div>
             <div class="gs-sign-wrap cover-frame" hidden>
               <div class="gs-sign-head">
-                <span>在盘面签名</span>
+                <span id="gs-pad-label">在盘面签名</span>
                 <div id="gs-ink-row" class="gs-ink-row"></div>
+                <button type="button" class="gs-sign-btn" id="gs-finish-framing" hidden>完成调整</button>
               </div>
               <canvas id="gs-sign-canvas" width="630" height="630" aria-label="唱片签名"></canvas>
+              <div id="gs-frame-controls" class="frame-controls" hidden></div>
               <div class="gs-sign-tools">
-                <div id="gs-frame-controls" class="frame-controls" hidden></div>
+                <button type="button" class="gs-sign-btn" id="gs-adjust-sign">调整封面</button>
                 <button id="gs-sign-undo" class="gs-sign-btn" type="button">撤销</button>
                 <button id="gs-sign-clear" class="gs-sign-btn" type="button">清空</button>
               </div>
@@ -341,7 +347,11 @@
                 <strong id="gs-now-title"></strong>
                 <span id="gs-now-artist"></span>
               </div>
-              <button id="gs-listen" type="button" class="text-action">试听</button>
+              <div class="gs-cover-actions">
+                <button id="gs-adjust-cover" type="button" class="text-action" hidden>调整封面</button>
+                <button id="gs-listen" type="button" class="text-action">试听</button>
+              </div>
+              <p id="gs-card-message" hidden></p>
             </div>
           </section>
 
@@ -384,7 +394,7 @@
               <details id="gs-packaging">
                 <summary>封条与拆封日期</summary>
                 <label class="field-row">封条文字
-                  <input id="gs-disc-seal" class="field-input" type="text" maxlength="26" placeholder="留空不贴封条">
+                  <input id="gs-disc-seal" class="field-input" type="text" maxlength="26" placeholder="留空可直接看到盘面">
                 </label>
                 <div id="gs-seal-chips" class="gs-mini-chips"></div>
                 <label class="field-row">解锁日期（可选）
@@ -397,10 +407,10 @@
             <section id="gs-meta-section" class="gs-step" hidden>
               <div class="field-grid">
                 <label class="field-row">送给<input id="gs-to" class="field-input" type="text" maxlength="24" placeholder="收礼人"></label>
-                <label class="field-row">落款<input id="gs-from" class="field-input" type="text" maxlength="24" placeholder="你的名字"></label>
+                <label class="field-row">署名<input id="gs-from" class="field-input" type="text" maxlength="24" placeholder="名字或昵称，可留空"></label>
               </div>
-              <label class="field-row">礼盒寄语
-                <input id="gs-greeting" class="field-input" type="text" maxlength="90" placeholder="有些话，想让这首歌替我说。">
+              <label class="field-row">随盒卡片
+                <input id="gs-greeting" class="field-input" type="text" maxlength="90" placeholder="想说的话">
               </label>
               <div class="field-row">
                 <span class="field-label">听歌的地方</span>

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // is lit on the mesh, so it must not also be painted over the photograph.
 export const HUB_RADIUS = 0.087;
 
-function seededRandom(seed) {
+export function seededRandom(seed) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
   return () => {
@@ -751,6 +751,13 @@ const PRINT_FRAMES = {
   'covers/10.jpg': [0.031, -0.041, 0.938, '#030303'],
 };
 
+// The gallery's original crop may put the centre of the photograph well
+// away from the hub. Gestures and print rendering need the same origin.
+export function photoCenter(cover) {
+  const [x, y, scale] = PRINT_FRAMES[cover] || [0, 0, 1];
+  return [x + scale / 2, y + scale / 2];
+}
+
 export function drawDiscPhoto(ctx, size, img, cover, frame) {
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
@@ -759,17 +766,18 @@ export function drawDiscPhoto(ctx, size, img, cover, frame) {
     // width of the original photograph, excluding the player UI underneath.
     const w = img.naturalWidth || img.width;
     const [x, y, zoom] = frame || [0, 0, 100];
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
     ctx.translate(size * (0.5 + x / 100), size * (0.5 + y / 100));
     ctx.scale(zoom / 100, zoom / 100);
     ctx.translate(-size / 2, -size / 2);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, size, size);
     ctx.drawImage(img, 0, 0, w, w * 0.328,
       size * 0.105, size * 0.245, size * 0.79, size * 0.259);
     ctx.drawImage(img, 0, w * 0.332, w, w * 0.45,
       0, size * 0.504, size, size * 0.45);
   } else {
-    const [x, y, scale, paper] = PRINT_FRAMES[cover] || [0, 0, 1];
+    const [, , scale, paper] = PRINT_FRAMES[cover] || [0, 0, 1];
+    const [cx, cy] = photoCenter(cover);
     const [dx, dy, zoom] = frame || [0, 0, 100];
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
@@ -779,10 +787,10 @@ export function drawDiscPhoto(ctx, size, img, cover, frame) {
       ctx.fillRect(0, 0, size, size);
     }
     ctx.drawImage(img,
-      size * (x + scale / 2 + dx / 100) - w * unit / 2,
-      size * (y + scale / 2 + dy / 100) - h * unit / 2,
+      size * (cx + dx / 100) - w * unit / 2,
+      size * (cy + dy / 100) - h * unit / 2,
       w * unit, h * unit);
-    if (cover === 'covers/06.jpg') {
+    if (cover === 'covers/06.jpg' && !frame) {
       // A narrow obi gives the portrait room on the left of the spindle.
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -896,7 +904,7 @@ export function createSpineTexture(album) {
   ctx.strokeStyle = album.spineFg;
   ctx.globalAlpha = 0.45;
   ctx.lineWidth = 3;
-  ctx.strokeRect(52, h - 102, w - 104, 54);
+  if (album.monthZh || album.year) ctx.strokeRect(52, h - 102, w - 104, 54);
   ctx.fillStyle = album.spineFg;
   ctx.font = '700 20px "PingFang SC", "SF Mono", sans-serif';
   ctx.textAlign = 'center';
@@ -1029,6 +1037,9 @@ export function createPolycarbonateMaps() {
 /**
  * Helper to wrap CJK & Latin text cleanly onto multiple lines on a 2D canvas
  */
+const closingPunctuation = /^[，。！？、：；,.!?”」）]/;
+const clauseEnd = /[，。！？、：；,.!?]$/;
+
 function wrapEditorialText(ctx, text, maxWidth) {
   const lines = [];
   let line = '';
@@ -1047,6 +1058,27 @@ function wrapEditorialText(ctx, text, maxWidth) {
     }
   }
   if (line) lines.push(line);
+  // Balance the two lines of a short inscription. Keep punctuation with
+  // its clause, and prefer a space to a break inside a Latin word.
+  if (lines.length === 2 && !text.includes('\n')) {
+    const chars = Array.from(text);
+    let best = Infinity;
+    for (let i = 1; i < chars.length; i++) {
+      const a = chars.slice(0, i).join('').trim();
+      const b = chars.slice(i).join('').trim();
+      if (!a || !b || closingPunctuation.test(b)) continue;
+      const left = ctx.measureText(a).width;
+      const right = ctx.measureText(b).width;
+      if (Math.max(left, right) > maxWidth) continue;
+      const splitWord = /[a-z0-9]/i.test(chars[i - 1]) && /[a-z0-9]/i.test(chars[i]);
+      const pause = clauseEnd.test(a);
+      const score = Math.abs(left - right) / maxWidth + (splitWord ? 2 : 0) - (pause ? .35 : 0);
+      if (score < best) {
+        best = score;
+        lines.splice(0, 2, a, b);
+      }
+    }
+  }
   return lines;
 }
 
@@ -1168,136 +1200,134 @@ export function createBookletCardTexture(album) {
   return tex;
 }
 
-/**
- * Generates a translucent Japanese washi / vellum blind-box paper seal mounted on
- * the front of a sealed gift CD jewel case. Supports optional Advent date time-lock.
- */
-export function createBlindBoxSealTexture(album, lockInfo = null) {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const rand = seededRandom(hashString((album.id || 'seal') + '-washi'));
-
-  const isLocked = !!(lockInfo && lockInfo.locked);
-
-  // Translucent Japanese vellum / cotton-paper base (slight translucency lets disc tones ghost subtly)
-  const bg = ctx.createLinearGradient(0, 0, size, size);
-  bg.addColorStop(0, 'rgba(249, 244, 234, 0.94)');
-  bg.addColorStop(0.55, 'rgba(242, 235, 222, 0.95)');
-  bg.addColorStop(1, 'rgba(232, 223, 207, 0.96)');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle organic Japanese mulberry washi paper fibers
-  ctx.save();
-  for (let i = 0; i < 240; i++) {
-    const fx = rand() * size;
-    const fy = rand() * size;
-    const len = 14 + rand() * 44;
-    const ang = rand() * Math.PI * 2;
-    ctx.strokeStyle = rand() > 0.45 ? 'rgba(255,255,255,0.42)' : 'rgba(130,115,96,0.12)';
-    ctx.lineWidth = 0.8 + rand() * 1.4;
+// The first 1200 px go on the front. The rest folds around the opening
+// edge and anchors to the back. All marks are ink on the same piece of paper.
+export function createSealPrint(text, lockedUntil) {
+  const sheet = document.createElement('canvas');
+  sheet.width = 1536;
+  sheet.height = 256;
+  const ctx = sheet.getContext('2d');
+  const rand = seededRandom(64221);
+  // Dyed laid paper. The return fold catches a thin highlight in the
+  // same colour family as the uncoated tab, without a printed border.
+  const shade = ctx.createLinearGradient(0, 0, 0, 256);
+  for (const [t, c] of [[0, '#ba756a'], [.025, '#793035'], [.39, '#72282e'],
+    [.91, '#621f27'], [.987, '#531920'], [1, '#371920']]) shade.addColorStop(t, c);
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+  for (let y = 4; y < 256; y += 5) {
+    ctx.fillStyle = '#ffce9a0f';
+    ctx.fillRect(0, y, sheet.width, 1.35);
+  }
+  const tab = ctx.createLinearGradient(0, 0, 232, 7);
+  for (const [t, c] of [[0, '#b49265'], [.16, '#f5deb0'], [.34, '#ebd6af'],
+    [.89, '#ccb088'], [.955, '#b49970'], [1, '#e2ca9c']]) tab.addColorStop(t, c);
+  ctx.fillStyle = tab;
+  ctx.fillRect(0, 0, 232, 256);
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = '#8056336b';
+    ctx.fillRect(32 + 9 * i, 78, 4, 100);
+    ctx.fillStyle = '#fff9d69c';
+    ctx.fillRect(36 + 9 * i, 78, 3, 100);
+  }
+  ctx.lineWidth = 9;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#69242a';
+  ctx.beginPath();
+  ctx.moveTo(93, 128);
+  ctx.lineTo(190, 128);
+  ctx.moveTo(153, 94);
+  ctx.lineTo(190, 128);
+  ctx.lineTo(153, 162);
+  ctx.stroke();
+  // The perforations at the folded grip actually let light through.
+  for (let y = 7; y < 256; y += 19) {
+    ctx.fillStyle = '#53212aaa';
+    ctx.fillRect(224, y, 9, 13);
+    ctx.clearRect(226, y + 2, 6, 10);
+  }
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  const words = text.trim().replace(/\s+/g, ' ');
+  const maxSize = lockedUntil ? 85 : 107;
+  let lines, size;
+  for (size = maxSize; size >= 44; size -= 3) {
+    ctx.font = '500 ' + size + 'px "Kaiti SC",STKaiti,KaiTi,"Songti SC","Noto Serif CJK SC",Georgia,serif';
+    lines = wrapEditorialText(ctx, words, 857);
+    if (lines.length === 1 || (lines.length === 2 && size <= (lockedUntil ? 61 : 78))) break;
+  }
+  const cy = lockedUntil ? 91 : 132;
+  ctx.fillStyle = '#fff1d2';
+  ctx.shadowOffsetY = -2;
+  ctx.shadowColor = '#30080cc9';
+  lines.forEach((line, i) => ctx.fillText(line, 705, cy + (i - (lines.length - 1) / 2) * size * 1.12, 860));
+  if (lockedUntil) {
+    ctx.fillStyle = '#f2d39c';
+    ctx.font = '500 43px "PingFang SC",sans-serif';
+    ctx.fillText(lockedUntil + ' 解锁', 705, 202);
+  }
+  ctx.shadowColor = 'transparent';
+  for (let i = 0; i < 13500; i++) {
+    const x = rand() * sheet.width, y = rand() * 256;
+    ctx.fillStyle = rand() > .52 ? '#fff9e52b' : '#3c2a1719';
+    ctx.fillRect(x, y, rand() * 4 + .5, rand() * 2 + .45);
+  }
+  for (let i = 0; i < 380; i++) {
+    ctx.strokeStyle = i % 3 ? '#91734b28' : '#fffff16b';
+    ctx.lineWidth = 1.1;
+    const x = rand() * sheet.width, y = rand() * sheet.height;
     ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    ctx.quadraticCurveTo(
-      fx + Math.cos(ang + 0.35) * len * 0.5,
-      fy + Math.sin(ang + 0.35) * len * 0.5,
-      fx + Math.cos(ang) * len,
-      fy + Math.sin(ang) * len
-    );
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + rand() * 26 - 13, y + rand() * 14 - 7);
     ctx.stroke();
   }
-  ctx.restore();
+  return sheet;
+}
 
-  // Tactile grain
-  addSubtleGrain(ctx, size, rand, 0.036);
-
-  // Delicate outer archival frame
-  ctx.strokeStyle = 'rgba(38, 32, 26, 0.14)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(42, 42, size - 84, size - 84);
-
-  // Top index stamp
-  ctx.fillStyle = 'rgba(38, 32, 26, 0.54)';
-  ctx.font = '600 22px "SF Mono", Menlo, monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`${album.monthShort || 'NO.01'}  ·  ${isLocked ? 'TIME-LOCKED EDITION' : 'SEALED SOUND BOX'}`, 82, 82);
-
-  // Subtle circle silhouette ghosting the CD hidden beneath the paper
-  ctx.strokeStyle = 'rgba(38, 32, 26, 0.07)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size * 0.39, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Central horizontal obi tear-strip band
-  const bandTop = size * 0.34;
-  const bandH = size * 0.32;
-  ctx.fillStyle = isLocked ? 'rgba(229, 222, 210, 0.88)' : 'rgba(255, 252, 246, 0.88)';
-  ctx.fillRect(0, bandTop, size, bandH);
-
-  // Crisp perforated tear lines top & bottom of the band
-  ctx.save();
-  ctx.strokeStyle = isLocked ? 'rgba(65, 58, 52, 0.32)' : 'rgba(196, 86, 56, 0.55)';
-  ctx.lineWidth = 2.5;
-  ctx.setLineDash([12, 10]);
-  ctx.beginPath();
-  ctx.moveTo(42, bandTop);
-  ctx.lineTo(size - 42, bandTop);
-  ctx.moveTo(42, bandTop + bandH);
-  ctx.lineTo(size - 42, bandTop + bandH);
-  ctx.stroke();
-  ctx.restore();
-
-  // Terracotta / charcoal wax seal dot
-  ctx.fillStyle = isLocked ? '#4a4540' : '#c95439';
-  ctx.beginPath();
-  ctx.arc(size / 2, bandTop + 44, 10, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Center seal headline
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (isLocked) {
-    ctx.fillStyle = '#25211d';
-    ctx.font = '600 48px "Songti SC", "STSong", "PingFang SC", serif';
-    ctx.fillText(`将于 ${lockInfo.dateLabel} 解锁`, size / 2, bandTop + bandH * 0.48);
-
-    ctx.fillStyle = 'rgba(37, 33, 29, 0.62)';
-    ctx.font = '400 26px "PingFang SC", sans-serif';
-    ctx.fillText(album.sealText || '还没到拆开它的那一天', size / 2, bandTop + bandH * 0.74);
-  } else {
-    const headline = album.sealText || '拆开这份声音盲盒';
-    ctx.fillStyle = '#1f1b18';
-    const fontSize = headline.length > 10 ? 44 : 54;
-    ctx.font = `600 ${fontSize}px "Songti SC", "STSong", "PingFang SC", serif`;
-    const lines = wrapEditorialText(ctx, headline, size - 180).slice(0, 2);
-    const baseY = lines.length > 1 ? bandTop + bandH * 0.44 : bandTop + bandH * 0.52;
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, size / 2, baseY + idx * (fontSize * 1.24));
-    });
-
-    ctx.fillStyle = '#b94832';
-    ctx.font = '600 21px "SF Mono", "PingFang SC", monospace';
-    ctx.fillText('PEEL TO UNSEAL  →', size / 2, bandTop + bandH * 0.84);
+// An insert *inside* the clear lid conceals the record until it opens.
+// The disc impression is blind-embossed, with no track or artist printed.
+export function createBlindSleeveTexture(number) {
+  const sheet = document.createElement('canvas');
+  sheet.width = sheet.height = 1024;
+  const ctx = sheet.getContext('2d');
+  const rand = seededRandom(15191);
+  const paper = ctx.createLinearGradient(0, 30, 960, 1024);
+  paper.addColorStop(0, '#fff7e7');
+  paper.addColorStop(.4, '#f4eddc');
+  paper.addColorStop(1, '#e4d8bf');
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const mark = (r, fill, y = 487) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(512, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const dent = ctx.createRadialGradient(512, 487, 315, 512, 487, 346);
+  dent.addColorStop(0, '#81623a0b');
+  dent.addColorStop(.73, '#644d2e24');
+  dent.addColorStop(.9, '#fffcf295');
+  dent.addColorStop(1, '#fffcf200');
+  mark(346, dent);
+  ctx.lineWidth = 2.2;
+  for (let r = 113; r < 333; r += 10) {
+    for (const [y, stroke] of [[490, '#fffdf399'], [487, '#50371329']]) {
+      ctx.beginPath();
+      ctx.strokeStyle = stroke;
+      ctx.arc(512, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
-
-  // Quiet bottom colophon
-  ctx.fillStyle = 'rgba(38, 32, 26, 0.44)';
-  ctx.font = '500 20px "SF Mono", Menlo, monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(
-    isLocked ? `LOCKED UNTIL ${album.unlockDate}` : 'HANDCRAFTED 3D SOUND GIFT',
-    size / 2,
-    size - 86
-  );
-
-  const tex = new THREE.CanvasTexture(canvas);
+  mark(99, '#30291f');
+  mark(92, '#272420');
+  mark(67, '#742931');
+  mark(13, '#ffefd3');
+  ctx.fillStyle = '#732b30';
+  ctx.font = 'italic 66px Georgia,serif';
+  ctx.fillText(number, 68, 116);
+  addSubtleGrain(ctx, 1024, rand, .115);
+  const tex = new THREE.CanvasTexture(sheet);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
+  tex.anisotropy = 4;
   return tex;
 }

@@ -1,10 +1,13 @@
 import { setPanelOpen } from './panels.js';
+import { STUDIO_THEMES } from './studioEnv.js';
+import { drawDiscPhoto } from './materials/cdTextures.js';
 import { createCoverFraming } from './coverFraming.js';
 import {
   TEXT_COVER_STYLES,
   encodeGiftToUrl,
   searchAppleMusicSongs,
   getUnlockCountdown,
+  sealInscription,
 } from './giftCodec.js';
 
 const SEAL_PRESETS = ['想我时拆开', '下雨天听', '失眠夜专用', '生日快乐'];
@@ -24,6 +27,7 @@ function createDefaultDisc(idx, song) {
     artist: song?.artist || '',
     memoryQuote: '',
     coverUrl: song?.cover || '',
+    coverFrame: song?.coverFrame || null,
     audioUrl: song?.audio || '',
     coverStyle: TEXT_COVER_STYLES[idx % TEXT_COVER_STYLES.length].id,
     sealText: '',
@@ -51,7 +55,7 @@ export function showAppToast(message) {
 /**
  * Initializes the Gift Studio Modal (Create Gift Box + Bidirectional Reply Disc)
  */
-export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionSong }) {
+export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionSong, renderPackage }) {
   const backdrop = document.getElementById('gift-studio-backdrop');
   const modal = document.getElementById('gift-studio');
   if (!backdrop || !modal) return { openCreate: () => {}, openReply: () => {} };
@@ -60,13 +64,21 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   const pages = [...modal.querySelectorAll('.gs-step')];
   const steps = [...modal.querySelectorAll('[data-page]')];
   const art = document.getElementById('gs-art');
+  const picture = document.getElementById('gs-picture');
   const artwork = modal.querySelector('.gs-cover-scene');
   const signature = modal.querySelector('.gs-sign-wrap');
   const print = document.getElementById('gs-typography');
-  const edition = document.getElementById('gs-edition');
+  const captionArea = modal.querySelector('.gs-caption');
   const caption = document.getElementById('gs-now-title');
   const byline = document.getElementById('gs-now-artist');
-  const band = document.getElementById('gs-band');
+  const parcel = document.getElementById('gs-parcel');
+  const packedCase = document.getElementById('gs-packed-case');
+  const cardMessage = document.getElementById('gs-card-message');
+  const adjustCover = document.getElementById('gs-adjust-cover');
+  const adjustSign = document.getElementById('gs-adjust-sign');
+  const finishFraming = document.getElementById('gs-finish-framing');
+  const padLabel = document.getElementById('gs-pad-label');
+  const signTools = modal.querySelector('.gs-sign-tools');
   const sealSummary = document.getElementById('gs-seal-summary');
   const manual = document.getElementById('gs-manual');
   const ambient = document.getElementById('gs-use-ambient');
@@ -99,7 +111,10 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   // Sharpie circular pad
   const padCanvas = document.getElementById('gs-sign-canvas');
   const framing = createCoverFraming(document.getElementById('gs-frame-controls'),
-    padCanvas, redrawSignPad, true);
+    padCanvas, () => {
+      edited = true;
+      redrawSignPad();
+    }, true);
   const inkRow = document.getElementById('gs-ink-row');
   const btnSignUndo = document.getElementById('gs-sign-undo');
   const btnSignClear = document.getElementById('gs-sign-clear');
@@ -116,8 +131,12 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   let previewAudio = null;
   let previewButton;
   let step = 1;
+  let packageTimer;
+  let packageVersion = 0;
   let searchId = 0;
   let photoId = 0;
+  let coverPhoto;
+  let adjusting = false;
   let collectionStart = 0;
   let edited = false;
 
@@ -167,12 +186,14 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
     const disc = currentDisc();
     const final = step === 3;
     const style = TEXT_COVER_STYLES.find(s => s.id === disc.coverStyle) || TEXT_COVER_STYLES[0];
-    edition.textContent = final ? (draft.count === 1 ? 'SINGLE' : draft.count + ' DISCS')
-      : `DISC ${numberLabel(activeIndex + 1)} / ${numberLabel(draft.count)}`;
-    caption.textContent = final ? 'To ' + (draft.to.trim() || '你') : disc.title || '未命名唱片';
-    byline.textContent = final ? 'From ' + (draft.from.trim() || 'Bela') : disc.artist || '纯音乐';
-    band.hidden = !final;
-    band.textContent = draft.greeting.trim() || '有些话，想让这首歌替我说。';
+    const to = draft.to.trim(), from = draft.from.trim();
+    caption.textContent = final ? (to && '给' + to) : disc.title || '未命名唱片';
+    byline.textContent = final ? (from && '— ' + from) : disc.artist || '纯音乐';
+    caption.hidden = !caption.textContent;
+    byline.hidden = !byline.textContent;
+    cardMessage.textContent = draft.greeting.trim();
+    cardMessage.hidden = !final || !cardMessage.textContent;
+    captionArea.hidden = final && !to && !from && cardMessage.hidden;
     modal.dataset.room = draft.studio;
     print.style.backgroundColor = style.bg;
     print.style.color = style.fg;
@@ -180,6 +201,7 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
     print.lastElementChild.textContent = disc.artist;
     ambient.hidden = !disc.audioUrl;
     btnListen.hidden = !disc.audioUrl || final;
+    adjustCover.hidden = adjusting || !coverPhoto || step !== 1;
     coverStatus.textContent = disc.audioUrl ? '已选《' + disc.title + '》 · 30 秒试听' : '文字唱片 · 纯音乐伴奏';
     sealSummary.textContent = [
       disc.sealText ? '封条「' + disc.sealText + '」' : '',
@@ -187,8 +209,78 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
     ].filter(Boolean).join('  ·  ');
   }
 
+  function updateJacket() {
+    if (!coverPhoto) return;
+    const disc = currentDisc();
+    const ctx = art.getContext('2d');
+    ctx.clearRect(0, 0, art.width, art.height);
+    drawDiscPhoto(ctx, art.width, coverPhoto, disc.coverUrl, disc.coverFrame);
+  }
+
+  function showArtwork(edit = false) {
+    adjusting = !!coverPhoto && edit && step < 3;
+    modal.dataset.adjusting = String(adjusting);
+    artwork.hidden = step !== 1 || adjusting;
+    signature.hidden = step !== 2 && !adjusting;
+    parcel.hidden = step !== 3;
+    padLabel.textContent = adjusting ? '拖动图片，双指或滚轮缩放' : '在盘面签名';
+    finishFraming.textContent = step === 2 ? '回到签名' : '完成调整';
+    finishFraming.hidden = !adjusting;
+    inkRow.hidden = signTools.hidden = adjusting;
+    adjustCover.hidden = adjusting || !coverPhoto || step !== 1;
+    adjustSign.hidden = !coverPhoto;
+    framing.setMoving(adjusting);
+    if (!signature.hidden) redrawSignPad();
+    if (!artwork.hidden) updateJacket();
+    schedulePackage();
+  }
+
+  function schedulePackage(renaming = false) {
+    clearTimeout(packageTimer);
+    const version = ++packageVersion;
+    if (step !== 3) return;
+    if (!renaming) {
+      // Never show the last draft while the first cover of a set is loading.
+      packedCase.hidden = true;
+      parcel.setAttribute('aria-busy', 'true');
+    }
+    if (currentDisc().coverUrl && !coverPhoto) return;
+    packageTimer = setTimeout(() => updatePackage(version), renaming ? 140 : 32);
+  }
+
+  async function updatePackage(version) {
+    const disc = currentDisc();
+    const lock = getUnlockCountdown(disc.unlockDate);
+    const label = sealInscription(disc.sealText, lock, draft.to);
+    try {
+      const count = mode === 'reply' ? Math.min(13, getActiveGift().items.length + 1) : draft.count;
+      const image = await renderPackage(packedCase, disc, coverPhoto, label, lock, count, draft.studio);
+      if (version !== packageVersion) return;
+      packedCase.getContext('2d').putImageData(image, 0, 0);
+      packedCase.setAttribute('aria-label', '装盒预览，' + label + (lock.locked ? '，' + lock.dateLabel + '解锁' : ''));
+      packedCase.hidden = false;
+    } catch {
+      if (version !== packageVersion) return;
+      packedCase.hidden = true;
+      showToast('装盒图暂时无法显示，可以直接预览拆盒');
+    }
+    parcel.setAttribute('aria-busy', 'false');
+  }
+
+  for (const button of [picture, adjustCover, adjustSign]) {
+    button.addEventListener('click', () => {
+      showArtwork(true);
+      padCanvas.focus({ preventScroll: true });
+      signature.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  finishFraming.addEventListener('click', () => {
+    showArtwork();
+    (step === 1 ? adjustCover : adjustSign).focus({ preventScroll: true });
+  });
+
   function showStep(n) {
-    const last = mode === 'reply' ? 2 : 3;
+    const last = pages.length;
     if (step !== 3) editingIndex = activeIndex;
     step = Math.min(last, Math.max(1, n));
     modal.dataset.step = step;
@@ -202,9 +294,6 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
     });
     pages.forEach((page, i) => { page.hidden = i + 1 !== step; });
     modal.querySelector('.gs-count-block').hidden = mode === 'reply' || step !== 1;
-    signature.hidden = step !== 2;
-    if (step === 2) redrawSignPad();
-    artwork.hidden = step === 2;
     discTabs.hidden = step === 3;
     btnNext.hidden = step === last;
     btnNext.textContent = step === 1 ? '写内页 →' : '装盒 →';
@@ -218,6 +307,7 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
       renderDiscTabs();
       loadDiscIntoForm();
     }
+    showArtwork();
     renderImprint();
     modal.querySelector('.gs-contents').scrollTop = 0;
     modal.querySelector('.gs-fields').scrollTop = 0;
@@ -274,13 +364,8 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
 
   // ---- Render Studio Theme Swatches ----
   function renderStudioChoices() {
-    const options = [
-      { id: 'warm-oak', label: '暖光橡木' },
-      { id: 'gallery-mist', label: '银灰展厅' },
-      { id: 'midnight-bar', label: '深夜黑胶' },
-    ];
     studioRow.innerHTML = '';
-    options.forEach((opt) => {
+    Object.values(STUDIO_THEMES).forEach((opt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `gs-pill-opt${draft.studio === opt.id ? ' active' : ''}`;
@@ -289,6 +374,7 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
       btn.setAttribute('aria-pressed', String(draft.studio === opt.id));
       btn.addEventListener('click', () => {
         draft.studio = opt.id;
+        schedulePackage(true);
         resetShare();
         renderImprint();
         renderStudioChoices();
@@ -360,25 +446,28 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   function renderCoverStatus() {
     const disc = currentDisc();
     const id = ++photoId;
-    renderImprint();
-    art.hidden = true;
+    coverPhoto = null;
+    picture.hidden = true;
     print.hidden = false;
     framing.setPhoto(disc, null);
+    showArtwork();
+    renderImprint();
     if (!disc.coverUrl) return;
     // Use a detached image so the preview pad has its original pixel dimensions.
     const photo = new Image();
     photo.crossOrigin = 'anonymous';
     photo.onload = () => {
       if (id !== photoId) return;
-      art.src = disc.coverUrl === 'covers/02-full.png' ? 'covers/02.jpg' : photo.src;
-      art.hidden = false;
+      coverPhoto = photo;
+      picture.hidden = false;
       print.hidden = true;
       framing.setPhoto(disc, photo);
-      redrawSignPad();
+      showArtwork();
     };
     photo.onerror = () => {
       if (id !== photoId) return;
       disc.coverUrl = '';
+      showArtwork();
       renderCoverStyles();
       showToast('封面没能加载，已换用文字封面');
     };
@@ -427,7 +516,7 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
 
   function redrawSignPad() {
     const disc = currentDisc();
-    if (step === 2) resetShare();
+    if (step === 2 || adjusting) resetShare();
     const style = TEXT_COVER_STYLES.find((s) => s.id === disc.coverStyle) || TEXT_COVER_STYLES[0];
     framing.draw(style.bg);
   }
@@ -522,6 +611,7 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   // ---- Live Form Field Sync ----
   inputTo.addEventListener('input', () => {
     draft.to = inputTo.value;
+    if (step === 3 && !currentDisc().sealText.trim()) schedulePackage(true);
   });
   inputFrom.addEventListener('input', () => {
     draft.from = inputFrom.value;
@@ -626,23 +716,11 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
       if (mergedItems.length === 13) mergedItems.pop();
       mergedItems.push(replyItem);
 
-      const senderName = (draft.from || (parentGift ? parentGift.to : '') || '我').trim();
-      const recipientName = (parentGift ? parentGift.from : '你').trim();
-
-      return encodeGiftToUrl({
-        to: recipientName,
-        from: senderName,
-        greeting: `我也为你回刻了一张 CD，装进我们的双人唱片盒里。`,
-        studio: parentGift?.studio || getCurrentStudio(),
-        items: mergedItems,
-      });
+      return encodeGiftToUrl({ ...draft, items: mergedItems });
     }
 
     return encodeGiftToUrl({
-      to: draft.to || '你',
-      from: draft.from || 'Bela',
-      greeting: draft.greeting.trim() || '有些话，想让这首歌替我说。',
-      studio: draft.studio || 'warm-oak',
+      ...draft,
       items: draft.items.slice(0, draft.count),
     });
   }
@@ -681,6 +759,8 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
   });
 
   function closeModal() {
+    clearTimeout(packageTimer);
+    packageVersion++;
     stopPreviewAudio();
     clearSearch();
     setPanelOpen(backdrop, false);
@@ -695,11 +775,15 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
     if (e.target !== searchInput && e.target !== shareUrlInput) edited = true;
   });
   modal.addEventListener('click', e => {
-    if (e.target.closest('.gs-chip-card,.gs-song-pick,.gs-style-chip,.gs-mini-chip,.gs-pill-opt,#gs-use-ambient,.gs-sign-btn')) edited = true;
+    if (e.target.closest('.frame-controls,.gs-chip-card,.gs-song-pick,.gs-style-chip,.gs-mini-chip,.gs-pill-opt,#gs-use-ambient,.gs-sign-btn')) edited = true;
   });
   padCanvas.addEventListener('pointerdown', () => { edited = true; }, true);
 
   function openBooklet() {
+    step = 1;
+    inputTo.value = draft.to;
+    inputFrom.value = draft.from;
+    inputGreeting.value = draft.greeting;
     editingIndex = activeIndex = 0;
     manual.open = false;
     document.getElementById('gs-packaging').open = false;
@@ -722,16 +806,13 @@ export function initGiftStudio({ getCurrentStudio, getActiveGift, getCollectionS
       }
       mode = 'create';
       headingEl.textContent = '声音礼盒';
-      inputTo.value = draft.to;
-      inputFrom.value = draft.from;
-      inputGreeting.value = draft.greeting;
       openBooklet();
     },
     openReply() {
       const parentGift = getActiveGift();
       if (mode !== 'reply') {
         draft = {
-          from: parentGift?.to || '', to: parentGift?.from || '', greeting: '',
+          from: parentGift?.to === '你' ? '' : parentGift?.to || '', to: parentGift?.from || '', greeting: '',
           studio: getCurrentStudio(), count: 1,
           items: [{ ...createDefaultDisc(0), title: '回信', sealText: '来自我的回信',
             coverStyle: 'blush', isReply: true }],
@@ -825,31 +906,17 @@ export function exportArchivalPostcard({
     ctx.strokeRect(42, 42, W - 84, H - 84);
 
     // ---- Top Header ----
-    ctx.fillStyle = accent;
-    ctx.fillRect(88, 98, 46, 5);
-
-    ctx.fillStyle = subInk;
-    ctx.font = '600 22px "SF Mono", Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(
-      activeGift ? 'BELA RECORDS  /  GIFT EDITION' : 'BELA RECORDS  /  2026',
-      88,
-      124
-    );
-
     ctx.fillStyle = ink;
     ctx.font = '500 58px "Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
-    const headerTitle = activeGift ? `To ${activeGift.to}` : '2026 年度唱片集';
-    ctx.fillText(headerTitle, 88, 168, 578);
+    const headerTitle = activeGift ? `给${activeGift.to}` : '2026 年度唱片集';
+    ctx.fillText(headerTitle, 88, 131, activeGift?.from ? 578 : W - 176);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = subInk;
     ctx.font = '500 24px "PingFang SC", sans-serif';
-    ctx.fillText(
-      activeGift ? `From ${activeGift.from}` : `${albums.length} DISCS`,
-      W - 88, 188, 300
-    );
+    if (activeGift?.from) ctx.fillText('— ' + activeGift.from, W - 88, 159, 300);
 
     // ---- Center 3D WebGL Still-Life Frame ----
     const frameX = 76;
@@ -981,17 +1048,14 @@ export function exportArchivalPostcard({
     ctx.stroke();
 
     ctx.fillStyle = subInk;
-    ctx.font = '500 20px "SF Mono", Menlo, monospace';
+    ctx.font = '400 27px Georgia,serif';
     ctx.textAlign = 'left';
-    ctx.fillText('BELA RECORDS', 88, H - 112);
-
-    ctx.textAlign = 'right';
-    ctx.fillText('belalee-ai.github.io/bela-music-gallery', W - 88, H - 112);
+    if (!activeGift) ctx.fillText('Bela Records', 88, H - 112);
 
     // Download PNG
     const dataUrl = canvas.toDataURL('image/png');
     const link = document.createElement('a');
-    link.download = activeGift ? `sound-gift-${activeGift.to || 'postcard'}.png` : 'bela-2026-sound-postcard.png';
+    link.download = activeGift ? 'bela-records-gift.png' : 'bela-records-2026.png';
     link.href = dataUrl;
     link.click();
 

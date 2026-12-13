@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 816 716" width="816" height="716">
+ <defs>
+  <clipPath id="frame"><rect width="800" height="700"/></clipPath>
+  <path id="l" d="M0 0C20-8 40-35 89-23Q124-15 164-20C132-4 127 7 84 8 50 9 21-9 0 0Z"/>
+  <path id="f" d="M0 0Q34-41 87-29C111-20 139-14 163-16Q141-6 123 1T73 5Q30-7 0 0Z"/>
+  <path id="s" d="M0 0C58-15 82-48 158-14 107-7 85 25 0 0Z"/>
+  <filter id="h" x="-40%" y="-40%" height="180%" width="180%"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="k" x="-40%" y="-40%" height="180%" width="180%"><feGaussianBlur stdDeviation="7"/></filter>
+  <g id="bud">
+    <use href="#l" transform="rotate(22) scale(.9 1.2)"/>
+    <use href="#s" transform="rotate(-16) scale(.78 .63)"/>
+    <use href="#f" transform="rotate(67) scale(.9 1.15)"/>
+    <use href="#l" transform="rotate(104) scale(.62 .8)"/>
+  </g>
+ </defs>
+ <g fill="#252732" clip-path="url(#frame)">
+   <g opacity=".58" filter="url(#h)">
+     <path d="M-72-52C22 51 71 231 103 308Q142 384 230 436C185 413 100 370 54 251T-94 37Z"/>
+     <use href="#bud" transform="translate(80 242) rotate(16) scale(1.7 1.65)"/>
+     <use href="#l" transform="translate(198 410) rotate(34) scale(1.1)"/>
+     <use href="#s" transform="translate(218 427) rotate(75) scale(1.07)"/>
+     <use href="#s" transform="translate(122 352) rotate(94) scale(1.2)"/>
+     <use href="#f" transform="translate(23 276) rotate(79) scale(2.2)"/>
+     <use href="#bud" transform="translate(71 169) rotate(-57) scale(2.3 1.45)"/>
+     <use href="#bud" transform="translate(13 63) rotate(-44) scale(1.42)"/>
+     <use href="#bud" transform="translate(345 -25) rotate(-17) scale(2.2 1.38)"/>
+   </g>
+   <g opacity=".45" filter="url(#k)">
+     <path d="M-70-20Q189 90 335 103L570 204Q419 138 320 114C226 105 205 110-70 1Z"/>
+     <use href="#f" transform="translate(244 94) rotate(54) scale(1.32)"/>
+     <use href="#s" transform="translate(214 86) rotate(76) scale(1.1)"/>
+     <use href="#l" transform="translate(203 91) rotate(-36) scale(1.25)"/>
+     <use href="#l" transform="translate(280 107) rotate(-9) scale(.98)"/>
+     <use href="#s" transform="translate(331 111) rotate(42) scale(.92 .76)"/>
+     <use href="#l" transform="translate(447 156) rotate(78) scale(.84)"/>
+     <use href="#s" transform="translate(428 147) rotate(-7) scale(.95)"/>
+     <use href="#f" transform="translate(515 180) rotate(15) scale(.9)"/>
+     <use href="#l" transform="translate(543 191) rotate(49) scale(.64 .77)"/>
+   </g>
+ </g>
+</svg>

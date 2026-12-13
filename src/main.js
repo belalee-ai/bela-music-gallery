@@ -5,10 +5,14 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ALBUMS as DEFAULT_ALBUMS } from './albums.js';
 import { setPanelOpen } from './panels.js';
+import { enableCatalogSort } from './catalogSort.js';
 import { createCoverFraming } from './coverFraming.js';
-import { createPolycarbonateMaps } from './materials/cdTextures.js';
+import { normalizeCoverFrame } from './coverCrop.js';
+import { createPolycarbonateMaps, drawDiscPhoto } from './materials/cdTextures.js';
 import { createSharedCaseResources, createCdCase, loadJewelCaseModel } from './geometry/jewelCase.js';
+import { createPackageRenderer } from './geometry/giftPackage.js';
 import { createYearSleeve } from './geometry/yearSleeve.js';
+import { createRecordRhythm } from './geometry/recordRhythm.js';
 import { computeLayoutTransform } from './layouts.js';
 import {
   STUDIO_THEMES,
@@ -19,14 +23,18 @@ import {
 } from './studioEnv.js';
 import { CdAudioEngine } from './audio/cdAudioEngine.js';
 import { loadPreviewLyrics } from './audio/previewLyrics.js';
-import { parseGiftFromHash, getUnlockCountdown } from './giftCodec.js';
+import { parseGiftFromHash, getUnlockCountdown, sealInscription } from './giftCodec.js';
 import { initGiftStudio, exportArchivalPostcard, showAppToast } from './giftStudio.js';
+import { addressMailer } from './giftMailer.js';
 
 const EDIT_KEYS = ['title', 'trackTitle', 'artist', 'moodTag', 'playCount', 'peakHour', 'memoryQuote', 'chorusStartSec'];
 const STORAGE_KEY = 'bela-2026-cd-recap-v1';
 const ASSET_BASE = import.meta.env.BASE_URL || './';
 const modelRequest = loadJewelCaseModel(`${ASSET_BASE}models/jewel_case.glb`);
 const activeGift = await parseGiftFromHash();
+const giftCurtain = document.getElementById('gift-curtain');
+// The note can be read while the jewel case and the room load behind it.
+const enableMailer = activeGift && addressMailer(giftCurtain, activeGift);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const portraitPhone = window.matchMedia('(max-width: 700px) and (max-aspect-ratio: 3/4)');
 const months = activeGift ? {} : await loadMediaManifest();
@@ -65,71 +73,94 @@ function markDiscUnsealed(albumId) {
   }
 }
 
-function loadAlbumsState() {
-  const cloned = galleryDefaults.map((a) => ({
-    ...a,
-    music: { ...a.music },
-  }));
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return cloned;
-    const saved = JSON.parse(raw);
-    if (!Array.isArray(saved)) return cloned;
-    saved.forEach((patch, idx) => {
-      if (cloned[idx] && patch && typeof patch === 'object') {
-        EDIT_KEYS.forEach(
-          (key) => {
-            // Older saves include the placeholder text for every unedited month.
-            if (patch[key] !== undefined && patch[key] !== DEFAULT_ALBUMS[idx][key]) {
-              cloned[idx][key] = patch[key];
-            }
-          }
-        );
-      }
-    });
-  } catch {
-    // ignore corrupt storage
+// A record keeps its identity when it moves. The month, printed date and
+// catalogue number belong to the slot, never to the underlying audio file.
+const originals = new Map(galleryDefaults.map(a => [a.id, a]));
+const originalOrder = galleryDefaults.map(a => a.id);
+function dateRecord(album, idx) {
+  const { monthNum, monthShort, monthZh, season, catalog } = galleryDefaults[idx];
+  return Object.assign(album, { monthNum, monthShort, monthZh, season, catalog });
+}
+function publicMedia(album) {
+  return months[originals.get(album.id).monthNum];
+}
+function orderFromArchive(data) {
+  // Old JSON exports contained only month positions. A partial legacy
+  // import is still a metadata edit, not an instruction to rearrange.
+  if (data.every(item => item?.id === undefined)) {
+    return data.length === originalOrder.length ? originalOrder : null;
   }
-  return cloned;
+  const ids = data.map(item => item.id);
+  if (ids.length !== originals.size || new Set(ids).size !== ids.length ||
+      ids.some(id => !originals.has(id))) throw new Error('Invalid record order');
+  return ids;
+}
+
+function loadAlbumsState() {
+  let edits = [], order = originalOrder;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (Array.isArray(saved)) {
+      order = orderFromArchive(saved) || originalOrder;
+      edits = saved;
+    }
+  } catch {
+    // A damaged archive must not pair one record's lyrics with another song.
+  }
+  return order.map((id, idx) => {
+    const base = originals.get(id);
+    const album = dateRecord({ ...base, music: { ...base.music } }, idx);
+    const patch = edits[idx];
+    if (!patch) return album;
+    album.coverFrame = normalizeCoverFrame(patch.coverFrame);
+    const placeholder = DEFAULT_ALBUMS[originalOrder.indexOf(id)];
+    for (const key of EDIT_KEYS) {
+      if (typeof patch[key] === typeof base[key] && patch[key] !== placeholder[key]) {
+        album[key] = patch[key];
+      }
+    }
+    return album;
+  });
 }
 
 const albums = activeGift ? activeGift.items : loadAlbumsState();
 
-// Decode the artwork alongside Draco and stage setup. Use the real print on
-// the very first frame when ready, without waiting on a slow or missing cover.
-const artwork = albums.map((album) => {
-  const cover = activeGift ? album.coverUrl : months[album.monthNum]?.cover;
-  if (!cover) return;
+// Index photos, private uploads and thumbnails by record, so even an image
+// finishing its download mid-sort follows the right disc.
+const media = new Map();
+for (const album of albums) {
+  const cover = activeGift ? album.coverUrl : publicMedia(album)?.cover;
   const art = { cover };
+  media.set(album, art);
+  if (!cover) continue;
   art.ready = loadImageUrl(activeGift ? cover : ASSET_BASE + cover).then((image) => {
     art.image = image;
     Object.assign(album, paletteFromImage(image));
   }).catch(() => {
     // Keep the locally typeset disc when a remote cover is unavailable.
   });
-  return art;
-});
+}
+
+function publicFrame(album) {
+  const art = media.get(album);
+  return art.upload ? art.savedFrame : album.coverFrame;
+}
+
+function albumArchive() {
+  return albums.map(a => {
+    const { id, monthNum, monthShort, monthZh } = a;
+    const row = { id, monthNum, monthShort, monthZh, coverFrame: publicFrame(a) };
+    for (const key of EDIT_KEYS) row[key] = a[key];
+    return Object.assign(row, media.get(a).savedAudioInfo);
+  });
+}
 
 function saveAlbumsToStorage() {
   if (activeGift) return;
   try {
-    const minimal = albums.map((a) => ({
-      id: a.id,
-      monthNum: a.monthNum,
-      monthShort: a.monthShort,
-      monthZh: a.monthZh,
-      title: a.title,
-      trackTitle: a.trackTitle,
-      artist: a.artist,
-      moodTag: a.moodTag,
-      playCount: a.playCount,
-      peakHour: a.peakHour,
-      memoryQuote: a.memoryQuote,
-      chorusStartSec: a.chorusStartSec,
-    }));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(albumArchive()));
   } catch {
-    // ignore quota errors
+    showAppToast('浏览器未能保存，可在目录里导出曲目资料');
   }
 }
 
@@ -294,14 +325,20 @@ const perCaseShadowGeom = new THREE.PlaneGeometry(1.62, 0.56);
 const perCaseShadowsGroup = new THREE.Group();
 scene.add(perCaseShadowsGroup);
 
-const uploadedCovers = new Map();
 const cdCases = albums.map((album, idx) => {
-  const art = artwork[idx];
+  const art = media.get(album);
   const cd = createCdCase(album, idx, sharedResources, art);
-  if (art && !art.image) {
+  if (art.ready && !art.image) {
     art.ready.then(() => {
-      if (!art.image || uploadedCovers.has(idx)) return;
+      if (!art.image || art.upload) return;
       cd.setCustomCoverImage(art.image, art.cover);
+      if (state.isEditorOpen) {
+        updateCatalogRow(cd.index);
+        if (state.editorMonthIndex === cd.index) {
+          editorArt.src = coverSource(cd.index);
+          showCoverTools(cd.index);
+        }
+      }
       cd.refreshMetadataTextures();
     });
   }
@@ -324,11 +361,8 @@ const cdCases = albums.map((album, idx) => {
   return cd;
 });
 
-const initialScroll = activeGift
-  ? albums.length <= 1
-    ? 0
-    : (albums.length - 1) / 2
-  : 5.2;
+// The first case in a gift (or the newly added reply) carries the address.
+const initialScroll = activeGift ? (albums.at(-1).isReply ? albums.length - 1 : 0) : 5.2;
 cdCases.forEach((cd, idx) => {
   const t = computeLayoutTransform('skewed', idx, cdCases.length, initialScroll, 0, 0, cd.album.playCount);
   cd.currentPos.copy(t.pos);
@@ -365,7 +399,7 @@ const state = {
   isTourRunning: false,
   tourPhase: 'idle', // 'idle' | 'intro' | 'play'
   tourTimer: null,
-  tourIntroStart: 0,
+  introElapsed: 0,
 
   isEditorOpen: false,
   editorMonthIndex: 0,
@@ -428,18 +462,6 @@ const btnExitGift = document.getElementById('btn-exit-gift');
 const btnOpenGiftStudio = document.getElementById('btn-open-gift-studio');
 const btnExportPostcard = document.getElementById('btn-export-postcard');
 
-// Gift Recipient Curtain & Peel-to-Unseal Strip
-const giftCurtain = document.getElementById('gift-curtain');
-const giftEnvKicker = document.getElementById('gift-env-kicker');
-const giftEnvTo = document.getElementById('gift-env-to');
-const giftEnvGreeting = document.getElementById('gift-env-greeting');
-const giftEnvFrom = document.getElementById('gift-env-from');
-const btnOpenGiftCurtain = document.getElementById('btn-open-gift-curtain');
-const unsealBar = document.getElementById('unseal-bar');
-const unsealTrack = document.getElementById('unseal-track');
-const unsealFill = document.getElementById('unseal-fill');
-const unsealThumb = document.getElementById('unseal-thumb');
-
 const layoutDock = document.getElementById('layout-dock');
 const inspectDock = document.getElementById('inspect-dock');
 const inlinePlayer = document.getElementById('inline-player');
@@ -499,20 +521,50 @@ const editChorus = document.getElementById('edit-chorus');
 const drawerInputAudio = document.getElementById('drawer-input-audio');
 const drawerInputCover = document.getElementById('drawer-input-cover');
 const drawerFrame = document.getElementById('drawer-frame');
-let frameRefresh;
+const editorAdjust = document.getElementById('editor-adjust');
+const editorCover = document.getElementById('editor-cover');
+function redrawCover(idx) {
+  const art = media.get(albums[idx]);
+  const img = art.upload || art.image;
+  if (!img) return;
+  cdCases[idx].setCustomCoverImage(img, art.upload ? '' : art.cover);
+  art.thumb = null;
+  if (state.editorMonthIndex === idx) editorArt.src = coverSource(idx);
+  updateCatalogRow(idx);
+}
+
 const coverFraming = createCoverFraming(drawerFrame.querySelector('.frame-controls'),
   drawerFrame.querySelector('canvas'), () => {
-    const idx = state.editorMonthIndex;
+    const cd = cdCases[state.editorMonthIndex];
+    const art = media.get(cd.album);
     coverFraming.draw('#f4f0e8');
-    clearTimeout(frameRefresh);
-    frameRefresh = setTimeout(() => cdCases[idx].setCustomCoverImage(uploadedCovers.get(idx)), 70);
+    if (!art.upload) saveAlbumsToStorage();
+    if (art.frameRefresh) return;
+    art.frameRefresh = setTimeout(() => {
+      art.frameRefresh = null;
+      redrawCover(cd.index);
+    }, 65);
   });
 
-function showUploadedCover(idx) {
-  const img = uploadedCovers.get(idx);
-  drawerFrame.hidden = !img;
-  coverFraming.setPhoto(albums[idx], img);
-  if (img) coverFraming.draw('#f4f0e8');
+function showCoverTools(idx, open = false) {
+  const art = media.get(albums[idx]);
+  const img = art.upload || art.image;
+  editorAdjust.hidden = !img;
+  editorCover.disabled = !img;
+  editorAdjust.textContent = open ? '收起调整' : '调整封面';
+  drawerFrame.hidden = !img || !open;
+  for (const button of [editorAdjust, editorCover]) {
+    button.setAttribute('aria-expanded', String(!drawerFrame.hidden));
+  }
+  coverFraming.setPhoto(albums[idx], img, art.upload ? '' : art.cover);
+  if (!drawerFrame.hidden) {
+    coverFraming.draw('#f4f0e8');
+    drawerFrame.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+for (const button of [editorAdjust, editorCover]) {
+  button.addEventListener('click', () => showCoverTools(state.editorMonthIndex, drawerFrame.hidden));
 }
 const btnExportJson = document.getElementById('btn-export-json');
 const inputImportJson = document.getElementById('input-import-json');
@@ -648,48 +700,35 @@ function applyStudioTheme(themeId) {
 
 applyStudioTheme(activeGift ? activeGift.studio : 'warm-oak');
 
-function syncUnsealBar() {
-  if (!unsealBar) return;
-  if (state.mode !== 'inspect' || state.selectedIndex < 0) {
-    unsealBar.classList.add('hidden');
-    return;
-  }
-  const cd = cdCases[state.selectedIndex];
-  if (!cd) {
-    unsealBar.classList.add('hidden');
-    return;
-  }
-  const lock = getUnlockCountdown(cd.album.unlockDate);
-  if (cd.isSealed && !lock.locked) {
-    unsealBar.classList.remove('hidden');
-    if (unsealFill) unsealFill.style.width = '0%';
-    if (unsealThumb) unsealThumb.style.transform = 'translateX(0px)';
-  } else {
-    unsealBar.classList.add('hidden');
-  }
-}
+let peelDrag = null;
 
-function triggerUnseal(cd) {
-  if (!cd || !cd.isSealed) return;
-  const lock = getUnlockCountdown(cd.album.unlockDate);
-  if (lock.locked) {
-    cd.lockShake = 1.0;
-    audioEngine.playLockedLatch();
-    showAppToast(`${lock.label}`);
+// One timeline for a click, a committed drag or a strip settling back.
+// The latch only opens once the paper has cleared the right edge.
+function advanceSeal(cd, dt) {
+  if (peelDrag?.cd === cd) return;
+  const tear = cd.sealPeeling;
+  if (!tear) {
+    if (!cd.sealPeelProgress) return;
+    const p = damp(cd.sealPeelProgress, 0, 20, dt);
+    cd.sealPeelProgress = p < .002 || reduceMotion.matches ? 0 : p;
+    cd.seal.peel(cd.sealPeelProgress);
     return;
   }
-  cd.isSealed = false;
-  cd.sealPeeling = true;
+  tear.elapsed += dt;
+  const t = reduceMotion.matches ? 1 : Math.min(1, tear.elapsed / (.58 - .4 * tear.from));
+  cd.sealPeelProgress = tear.from + (1 - tear.from) * t * t * (2 - t);
+  if (t < 1) {
+    cd.seal.peel(cd.sealPeelProgress);
+    return;
+  }
+  const opening = state.mode === 'inspect' && cd.index === state.selectedIndex;
+  cd.sealPeeling = null;
+  cd.removeSeal(opening);
   markDiscUnsealed(cd.album.id);
-  audioEngine.playPaperTear();
-  if (unsealBar) unsealBar.classList.add('hidden');
-  syncFocusReadout(cd.index, true);
-  updateLidButtonUI();
-  setTimeout(() => {
-    if (state.mode === 'inspect' && cdCases[state.selectedIndex] === cd) {
-      setLidOpen(true);
-    }
-  }, 190);
+  if (opening) {
+    syncFocusReadout(cd.index, true);
+    setLidOpen(true);
+  } else if (displayedFocusIdx === cd.index) syncFocusReadout(cd.index, true);
 }
 
 function updatePlayPauseIcons() {
@@ -719,7 +758,7 @@ function updateLidButtonUI() {
     if (thumbLidLabel) thumbLidLabel.textContent = '锁定';
     if (btnThumbLid) btnThumbLid.classList.remove('is-open');
     inlinePlayer.classList.add('hidden');
-  } else if (curCd && curCd.isSealed) {
+  } else if (curCd?.seal) {
     lidBtnLabel.textContent = '拆封';
     btnToggleLid.classList.remove('is-open');
     if (thumbLidLabel) thumbLidLabel.textContent = '拆封';
@@ -732,7 +771,8 @@ function updateLidButtonUI() {
     if (btnThumbLid) btnThumbLid.classList.remove('is-open');
     inlinePlayer.classList.add('hidden');
   }
-  syncUnsealBar();
+  btnToggleLid.title = curCd?.seal && !lock.locked ? '点一下封条，或沿箭头向右拖动' : lidBtnLabel.textContent;
+  btnThumbLid?.setAttribute('aria-label', btnToggleLid.title);
 }
 
 function setLayout(newLayout) {
@@ -761,7 +801,7 @@ function syncHeroOptics(heroIdx) {
   cdCases.forEach((c, i) => c.setHeroOptics(i === heroIdx));
 }
 
-function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
+function enterInspectMode(index, autoOpen = false, fromSleeve = false) {
   state.mode = 'inspect';
   document.body.classList.add('is-inspect');
   state.selectedIndex = index;
@@ -771,7 +811,7 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   state.hoveredIndex = -1;
 
   state.inspectRotX = 0.04;
-  state.inspectRotY = shutterArrival ? -0.32 : -0.06;
+  state.inspectRotY = fromSleeve ? -.32 : -.06;
   state.targetInspectRotX = 0.04;
   state.targetInspectRotY = -0.21;
 
@@ -781,15 +821,11 @@ function enterInspectMode(index, autoOpen = false, shutterArrival = false) {
   loadPreviewLyrics(cd.album.lyrics);
   cd.targetLidAngle = 0;
   cd.lidVel = 0;
-  // Disney Anticipation + Parabolic Arrival Arc
-  cd.anticipation = shutterArrival ? 0.45 : 1.0;
+  // The tour already brought January into frame beneath the sleeve.
+  // Lift the very same case off the table without resetting its position.
+  cd.anticipation = fromSleeve ? .25 : 1;
   cd.arcProgress = 0;
-  cd.arcHeight = shutterArrival ? 0.18 : 0.26;
-  if (shutterArrival) {
-    cd.currentPos.set(4.6, -0.25, -1.6);
-    cd.currentRot.set(0.12, -0.72, -0.05, 'YXZ');
-    cd.currentScale = 0.72;
-  }
+  cd.arcHeight = fromSleeve ? .07 : .26;
 
   layoutDock.classList.add('hidden');
   if (galleryMasthead) galleryMasthead.classList.add('hidden');
@@ -824,7 +860,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
   const newCd = cdCases[nextIdx];
   loadPreviewLyrics(newCd.album.lyrics);
   if (cinematicShutter) {
-    newCd.currentPos.set(delta * 4.3, 0.06, -0.65);
+    newCd.currentPos.set(delta * 3.35, .06, -.65);
     newCd.currentRot.set(0.05, -delta * 0.3, 0, 'YXZ');
     newCd.currentScale = 0.94;
     state.turnStart = performance.now();
@@ -848,7 +884,7 @@ function switchInspectAlbum(delta, forceOpen = null, cinematicShutter = false) {
   state.targetInspectRotX = 0.03;
   state.targetInspectRotY = shouldStayOpen ? 0 : -0.21;
 
-  if (shouldStayOpen && !newCd.isSealed && !getUnlockCountdown(newCd.album.unlockDate).locked) {
+  if (shouldStayOpen && !newCd.seal && !getUnlockCountdown(newCd.album.unlockDate).locked) {
     state.isLidOpen = true;
     state.lidAnticipation = 0.8;
     newCd.targetLidAngle = -Math.PI;
@@ -921,8 +957,11 @@ function setLidOpen(open) {
       showAppToast(`${lock.label}`);
       return;
     }
-    if (cd.isSealed) {
-      triggerUnseal(cd);
+    if (cd.seal) {
+      if (!cd.sealPeeling) {
+        cd.sealPeeling = { from: cd.sealPeelProgress, elapsed: 0 };
+        audioEngine.playPaperTear();
+      }
       return;
     }
   }
@@ -958,8 +997,8 @@ function setLidOpen(open) {
 // =========================================================
 const TOUR_LEAD = 720;
 const TOUR_FADE = 1.65;
-const TOUR_INTRO = 2050;
-let yearSleeve;
+const TOUR_INTRO = 2350;
+let yearSleeve, sleeveContact;
 
 // Choose a phrase ending from this preview's actual vocal cues. A long
 // instrumental intro gets a short pickup instead of taking the entire slot.
@@ -991,7 +1030,7 @@ function stopRecapTour() {
   state.turnStart = 0;
   clearTimeout(state.tourTimer);
   state.tourTimer = null;
-  if (yearSleeve) yearSleeve.visible = false;
+  if (yearSleeve) yearSleeve.visible = sleeveContact.visible = false;
   if (wasIntro && state.mode === 'browse') {
     layoutDock.classList.remove('hidden');
     if (galleryMasthead) galleryMasthead.classList.remove('hidden');
@@ -1063,12 +1102,15 @@ function startRecapTour() {
   loadPreviewLyrics(albums[0].lyrics);
   if (!yearSleeve) {
     yearSleeve = createYearSleeve();
-    scene.add(yearSleeve);
+    sleeveContact = new THREE.Mesh(new THREE.PlaneGeometry(2.66, .96),
+      new THREE.MeshBasicMaterial({ map: perCaseShadowTex, transparent: true, depthWrite: false }));
+    sleeveContact.rotation.x = -Math.PI / 2;
+    scene.add(yearSleeve, sleeveContact);
   }
-  yearSleeve.visible = true;
+  yearSleeve.visible = sleeveContact.visible = true;
   state.isTourRunning = true;
   state.tourPhase = 'intro';
-  state.tourIntroStart = performance.now();
+  state.introElapsed = 0;
   tourBadgeText.textContent = '2026';
   updateTourIcon();
 
@@ -1077,24 +1119,24 @@ function startRecapTour() {
   state.scrollVel = 0;
   state.scrollOffset = reduceMotion.matches ? 0 : cdCases.length - 1;
   state.targetScrollOffset = 0;
-
-  state.tourTimer = setTimeout(() => {
-    if (!state.isTourRunning) return;
-    yearSleeve.visible = false;
-    state.tourPhase = 'play';
-    tourBadgeText.textContent = '01 / 12';
-    enterInspectMode(0, true, true);
-    scheduleNextTourMonth();
-  }, TOUR_INTRO);
 }
 
 // =========================================================
 // 6. LIVE 12-MONTH CUSTOMIZATION DRAWER
 // =========================================================
 function coverSource(idx) {
-  const cover = months[albums[idx].monthNum]?.cover;
+  const art = media.get(albums[idx]);
+  const { cover, upload } = art;
+  const image = upload || art.image;
+  const frame = albums[idx].coverFrame;
+  if (frame && image && !art.thumb) {
+    const thumb = document.createElement('canvas');
+    thumb.width = thumb.height = 256;
+    drawDiscPhoto(thumb.getContext('2d'), thumb.width, image, upload ? '' : cover, frame);
+    art.thumb = thumb.toDataURL('image/jpeg', 0.9);
+  }
   // The group portrait has a separate full-width source for the CD print.
-  return uploadedCovers.get(idx)?.src || (cover === 'covers/02-full.png'
+  return art.thumb || upload?.src || (cover === 'covers/02-full.png'
     ? ASSET_BASE + 'covers/02.jpg' : cover ? ASSET_BASE + cover : '');
 }
 
@@ -1102,9 +1144,12 @@ const drawerMonthButtons = activeGift ? [] : albums.map((album, idx) => {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'drawer-month-btn';
-  btn.innerHTML = `<span class="catalog-number">${album.monthNum}</span>
-    <img alt=""><span class="catalog-track"><strong></strong><small></small></span>
-    <span class="catalog-arrow" aria-hidden="true">↗</span>`;
+  btn.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+  btn.innerHTML = `<span class="catalog-number">${idx + 1}月</span>
+    <span class="catalog-record">
+      <img alt="" draggable="false"><span class="catalog-track"><strong></strong><small></small></span>
+      <span class="catalog-grip" aria-hidden="true" title="拖动排序"></span>
+    </span>`;
   btn.addEventListener('click', () => loadMonthIntoEditor(idx));
   drawerMonthsEl.appendChild(btn);
   return btn;
@@ -1127,6 +1172,57 @@ function updateCatalogRow(idx) {
   dialTicks[idx].setAttribute('aria-label', label);
 }
 
+// Move the existing cases rather than replacing their textures, playback
+// nodes or in-flight image requests with another record's resources.
+function applyRecordOrder(ids) {
+  const records = new Map(cdCases.map(cd => [cd.album.id, cd]));
+  const selected = cdCases[state.selectedIndex];
+  const focus = cdCases[state.editorMonthIndex];
+  const moved = [];
+  ids.forEach((id, idx) => {
+    const cd = records.get(id);
+    if (cd.index === idx) return;
+    cd.index = idx;
+    cd.root.traverse(obj => {
+      if (obj.isMesh) obj.userData.caseIndex = idx;
+    });
+    albums[idx] = dateRecord(cd.album, idx);
+    cdCases[idx] = cd;
+    moved.push(cd);
+  });
+  if (selected) state.selectedIndex = selected.index;
+  state.editorMonthIndex = focus.index;
+  state.targetScrollOffset = (selected || focus).index;
+  state.scrollVel = 0;
+  return moved;
+}
+
+// Reprint the new dates in small batches after the rows have settled.
+const pendingPrints = new Set();
+function printMovedRecord() {
+  const selected = cdCases[state.selectedIndex];
+  const cd = pendingPrints.has(selected) ? selected : pendingPrints.values().next().value;
+  if (!cd) return;
+  pendingPrints.delete(cd);
+  const art = media.get(cd.album);
+  if (art.upload || art.image) cd.setCustomCoverImage(art.upload || art.image, art.upload ? '' : art.cover);
+  cd.refreshMetadataTextures();
+  if (pendingPrints.size) requestAnimationFrame(printMovedRecord);
+}
+
+const cancelSort = !activeGift && enableCatalogSort(drawerMonthsEl, drawerMonthButtons, (from, to) => {
+  const order = albums.map(a => a.id);
+  order.splice(to, 0, ...order.splice(from, 1));
+  const moved = applyRecordOrder(order);
+  if (!pendingPrints.size) requestAnimationFrame(printMovedRecord);
+  for (const cd of moved) {
+    pendingPrints.add(cd);
+    updateCatalogRow(cd.index);
+  }
+  syncFocusReadout(state.editorMonthIndex, true);
+  saveAlbumsToStorage();
+});
+
 function displayCatalog(show) {
   catalogPage.hidden = document.getElementById('catalog-heading').hidden = !show;
   sleevePage.hidden = editorBack.hidden = show;
@@ -1144,7 +1240,7 @@ function displayCatalog(show) {
 function loadMonthIntoEditor(idx) {
   state.editorMonthIndex = idx;
   const a = albums[idx];
-  document.getElementById('editor-month').textContent = `${a.monthNum}  /  ${a.monthShort}`;
+  document.getElementById('editor-month').textContent = a.monthZh;
   const src = coverSource(idx);
   editorArt.hidden = !src;
   if (src) editorArt.src = src;
@@ -1156,7 +1252,7 @@ function loadMonthIntoEditor(idx) {
   editPeak.value = a.peakHour;
   editQuote.value = a.memoryQuote;
   editChorus.value = a.chorusStartSec || 0;
-  showUploadedCover(idx);
+  showCoverTools(idx, !!media.get(a).upload);
   displayCatalog(false);
 
   // Selecting a sleeve is a visual preview. Only the listen button plays it.
@@ -1186,17 +1282,17 @@ function openEditorDrawer() {
 
 function closeEditorDrawer() {
   if (!state.isEditorOpen) return;
+  cancelSort();
   state.isEditorOpen = false;
   document.body.classList.remove('editing');
   setPanelOpen(editorDrawer, false);
 }
 
-const liveRefreshTimers = new Map();
 function applyEditorFieldChange() {
   const idx = state.editorMonthIndex;
   const cd = cdCases[idx];
   const a = cd.album;
-  const base = galleryDefaults[idx];
+  const base = originals.get(a.id);
   a.title = editAlbum.value.trim() || base.title;
   a.trackTitle = editTitle.value.trim() || base.trackTitle;
   a.artist = editArtist.value.trim() || base.artist;
@@ -1212,8 +1308,9 @@ function applyEditorFieldChange() {
   syncDeckMetadata(a);
   updateCatalogRow(idx);
   saveAlbumsToStorage();
-  clearTimeout(liveRefreshTimers.get(idx));
-  liveRefreshTimers.set(idx, setTimeout(() => cd.refreshMetadataTextures(), 120));
+  const art = media.get(a);
+  clearTimeout(art.refreshTimer);
+  art.refreshTimer = setTimeout(() => cd.refreshMetadataTextures(), 120);
 }
 
 [editTitle, editAlbum, editArtist, editMood, editPlays, editPeak, editQuote, editChorus].forEach((el) => {
@@ -1241,24 +1338,12 @@ function refreshCatalog() {
 }
 
 btnExportJson.addEventListener('click', () => {
-  const payload = albums.map((a) => ({
-    monthNum: a.monthNum,
-    monthShort: a.monthShort,
-    monthZh: a.monthZh,
-    title: a.title,
-    trackTitle: a.trackTitle,
-    artist: a.artist,
-    moodTag: a.moodTag,
-    playCount: a.playCount,
-    peakHour: a.peakHour,
-    memoryQuote: a.memoryQuote,
-    chorusStartSec: a.chorusStartSec || 0,
-  }));
+  const payload = albumArchive();
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const aEl = document.createElement('a');
   aEl.href = url;
-  aEl.download = '2026-annual-cd-recap.json';
+  aEl.download = 'bela-records-2026.json';
   aEl.click();
   URL.revokeObjectURL(url);
 });
@@ -1274,15 +1359,9 @@ inputImportJson.addEventListener('change', (e) => {
         !item || !albums[i] || !EDIT_KEYS.some(k => k in item) ||
         EDIT_KEYS.some(k => item[k] !== undefined && typeof item[k] !== typeof galleryDefaults[i][k])
       )) throw new Error('Invalid track list');
-      parsed.forEach((item, idx) => {
-        if (!albums[idx] || !item) return;
-        EDIT_KEYS.forEach(
-          (k) => {
-            if (item[k] !== undefined) albums[idx][k] = item[k];
-          }
-        );
-        cdCases[idx].refreshMetadataTextures();
-      });
+      const order = orderFromArchive(parsed);
+      if (order) applyRecordOrder(order);
+      parsed.forEach((item, idx) => restoreRecord(idx, item));
       saveAlbumsToStorage();
       refreshCatalog();
       showAppToast('已导入曲目资料');
@@ -1294,17 +1373,29 @@ inputImportJson.addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+function restoreRecord(idx, row) {
+  const a = albums[idx];
+  const art = media.get(a);
+  for (const key of EDIT_KEYS) {
+    if (row[key] === undefined) continue;
+    if (art.savedAudioInfo && key in art.savedAudioInfo) art.savedAudioInfo[key] = row[key];
+    else a[key] = row[key];
+  }
+  if ('coverFrame' in row) {
+    const crop = normalizeCoverFrame(row.coverFrame);
+    if (art.upload) art.savedFrame = crop;
+    else a.coverFrame = crop;
+  }
+  pendingPrints.delete(cdCases[idx]);
+  redrawCover(idx);
+  cdCases[idx].refreshMetadataTextures();
+}
+
 btnResetData.addEventListener('click', () => {
-  if (!window.confirm('恢复 12 张唱片的默认文字和收听记录？已编辑的资料会被覆盖。')) return;
+  if (!window.confirm('恢复原来的曲目顺序、封面构图和收听记录？已编辑的资料会被覆盖。')) return;
+  applyRecordOrder(originalOrder);
+  galleryDefaults.forEach((def, idx) => restoreRecord(idx, { ...def, coverFrame: null }));
   localStorage.removeItem(STORAGE_KEY);
-  galleryDefaults.forEach((def, idx) => {
-    EDIT_KEYS.forEach(
-      (k) => {
-        albums[idx][k] = def[k];
-      }
-    );
-    cdCases[idx].refreshMetadataTextures();
-  });
   refreshCatalog();
 });
 
@@ -1321,7 +1412,7 @@ btnTour.addEventListener('click', () => {
 focusReadout.addEventListener('click', () => {
   if (state.mode !== 'browse' || state.isTourRunning) return;
   const idx = displayedFocusIdx;
-  enterInspectMode(idx, !cdCases[idx].isSealed);
+  enterInspectMode(idx, !cdCases[idx].seal);
 });
 
 document.querySelectorAll('.swatch-dot').forEach((btn) => {
@@ -1407,6 +1498,10 @@ function handleAudioFile(file, explicitIndex = null) {
     enterInspectMode(targetIdx);
   }
   const cd = cdCases[targetIdx];
+  // Keep the original titles paired with the public audio after a reload.
+  const art = media.get(cd.album);
+  const { trackTitle, memoryQuote, chorusStartSec } = cd.album;
+  art.savedAudioInfo ??= { trackTitle, memoryQuote, chorusStartSec };
   const trackName = audioEngine.setCustomAudioFile(cd.album.id, file);
   if (cd.album.lyrics && cd.album.memoryQuote === cd.album.lyrics.hook) cd.album.memoryQuote = '';
   delete cd.album.lyrics;
@@ -1439,16 +1534,18 @@ function handleCoverFile(file, explicitIndex = null) {
   reader.onload = (ev) => {
     const img = new Image();
     img.onload = () => {
-      uploadedCovers.set(targetIdx, img);
+      const art = media.get(cd.album);
+      if (!art.upload) art.savedFrame = cd.album.coverFrame;
+      art.upload = img;
+      art.thumb = null;
       cd.album.coverFrame = null;
       cd.setCustomCoverImage(img);
       cd.refreshMetadataTextures();
-      if (state.isEditorOpen && state.editorMonthIndex === targetIdx) {
+      updateCatalogRow(cd.index);
+      if (state.isEditorOpen && state.editorMonthIndex === cd.index) {
         editorArt.hidden = false;
         editorArt.src = img.src;
-        updateCatalogRow(targetIdx);
-        showUploadedCover(targetIdx);
-        drawerFrame.scrollIntoView({ block: 'nearest' });
+        showCoverTools(cd.index, true);
       }
     };
     img.src = ev.target.result;
@@ -1522,8 +1619,38 @@ function getHitCaseIndex(clientX, clientY) {
 const domEl = renderer.domElement;
 const tempProjVec = new THREE.Vector3();
 
+// A drag must begin on the actual paper. Elsewhere the familiar orbit and
+// swipe gestures keep working, even on a phone or a rotated case.
+function sealHit(e) {
+  const cd = cdCases[state.selectedIndex];
+  if (!cd?.seal || cd.sealPeeling || cd.bodyGroup.matrixWorld.elements[10] < .15) return null;
+  pointerNDC.set(e.clientX * 2 / innerWidth - 1, 1 - e.clientY * 2 / innerHeight);
+  raycaster.setFromCamera(pointerNDC, camera);
+  return raycaster.intersectObject(cd.seal.strip, false).length ? cd : null;
+}
+
+function endPeel(e) {
+  if (peelDrag?.id !== e.pointerId) return;
+  const { cd, x, y, moved, travel } = peelDrag;
+  peelDrag = null;
+  container.classList.remove('grabbing');
+  if (e.type !== 'pointerup' || cd.index !== state.selectedIndex) return;
+  const tap = !moved && Math.hypot(e.clientX - x, e.clientY - y) < 7;
+  if (tap || (e.clientX - x) / travel >= .53) setLidOpen(true);
+}
+
 domEl.addEventListener('pointerdown', (e) => {
-  if (state.tourPhase === 'intro') return;
+  if (state.tourPhase === 'intro' || peelDrag || !e.isPrimary || e.button !== 0) return;
+  const cd = sealHit(e);
+  if (cd) {
+    const span = cd.seal.projectedWidth(camera) * innerWidth;
+    const travel = Math.max(64, Math.min(span * .94, innerWidth - e.clientX));
+    peelDrag = { cd, id: e.pointerId, x: e.clientX, y: e.clientY, travel, moved: false,
+      locked: getUnlockCountdown(cd.album.unlockDate).locked };
+    domEl.setPointerCapture(e.pointerId);
+    container.classList.add('grabbing');
+    return;
+  }
   state.isPointerDown = true;
   state.pointerMoved = false;
   state.pointerType = e.pointerType || 'mouse';
@@ -1537,7 +1664,20 @@ domEl.addEventListener('pointerdown', (e) => {
   container.classList.add('grabbing');
 });
 
+domEl.addEventListener('lostpointercapture', endPeel);
 window.addEventListener('pointermove', (e) => {
+  if (peelDrag) {
+    const { cd, id, x, y, travel, locked } = peelDrag;
+    if (e.pointerId !== id || cd.index !== state.selectedIndex) return;
+    if (Math.hypot(e.clientX - x, e.clientY - y) > 6) peelDrag.moved = true;
+    if (locked || !peelDrag.moved) return;
+    // Allow a little travel to lift the tab. Once it folds over, the
+    // free end moves almost twice as far as the adhesion line.
+    const fraction = THREE.MathUtils.clamp((e.clientX - x) / travel, 0, 1);
+    cd.sealPeelProgress = .099 * THREE.MathUtils.smoothstep(fraction, 0, .19) + .6 * fraction;
+    cd.seal.peel(cd.sealPeelProgress);
+    return;
+  }
   if (state.isEditorOpen || giftStudio.isOpen()) return;
   state.mouseNdcX = (e.clientX / window.innerWidth) * 2 - 1;
   state.mouseNdcY = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -1596,14 +1736,15 @@ window.addEventListener('pointermove', (e) => {
       state.hoverTiltY = 0;
     }
   } else {
-    container.classList.remove('pointer');
+    container.classList.toggle('pointer', !!sealHit(e));
     state.hoverTiltX = 0;
     state.hoverTiltY = 0;
   }
 });
 
 window.addEventListener('pointerup', (e) => {
-  if (!state.isPointerDown) return;
+  if (peelDrag) return endPeel(e);
+  if (!state.isPointerDown || !e.isPrimary) return;
   state.isPointerDown = false;
   container.classList.remove('grabbing');
 
@@ -1647,7 +1788,8 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
-window.addEventListener('pointercancel', () => {
+window.addEventListener('pointercancel', (e) => {
+  endPeel(e);
   state.isPointerDown = false;
   state.scrollVel = 0;
   container.classList.remove('grabbing');
@@ -1755,13 +1897,35 @@ window.addEventListener('orientationchange', () => {
 // =========================================================
 const clock = new THREE.Clock();
 const tempTargetCamPos = new THREE.Vector3();
+let lastGalleryFrame = 0;
+let paintRoomAfter = 0;
+let recordRhythm;
 
 function damp(current, target, lambda, dt) {
   return THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
 }
 
-function animate() {
+function animate(now) {
   requestAnimationFrame(animate);
+  updateGallery(now);
+}
+
+function updateGallery(now) {
+  // Leave GPU time for the print and keep the defocused room behind the
+  // workbench moving slowly, including after a phone rotates.
+  if (giftStudio.isOpen() && now - lastGalleryFrame < 100) return;
+  if (state.tourPhase === 'intro') {
+    // Shader compilation or a backgrounded tab must not consume the cover shot.
+    state.introElapsed += Math.min(now - lastGalleryFrame, 85);
+    if (state.introElapsed >= TOUR_INTRO) {
+      yearSleeve.visible = sleeveContact.visible = false;
+      state.tourPhase = 'play';
+      tourBadgeText.textContent = '01 / 12';
+      enterInspectMode(0, true, true);
+      scheduleNextTourMonth();
+    }
+  }
+  lastGalleryFrame = now;
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.getElapsedTime();
 
@@ -1826,14 +1990,18 @@ function animate() {
   let introOffset = 0;
   let introFrac = 0;
   if (state.tourPhase === 'intro') {
-    introFrac = Math.min(1, (performance.now() - state.tourIntroStart) / TOUR_INTRO);
+    introFrac = state.introElapsed / TOUR_INTRO;
     const entry = reduceMotion.matches ? 0 : Math.max(0, 1 - introFrac / 0.32) ** 3;
     const exit = reduceMotion.matches ? 0 : THREE.MathUtils.smoothstep(introFrac, 0.69, 1);
     const narrow = camera.aspect < 1;
     introOffset = (narrow ? 0.45 : 0.73) * (1 - exit);
     yearSleeve.position.set((narrow ? -0.13 : -0.86) - 5 * (entry + exit),
-      TABLE_Y + 0.77 + entry * 0.34 + exit * 0.15, 0.92 + entry * 0.54);
-    yearSleeve.rotation.set(-0.03, 0.13 + 0.4 * exit, 0.08 * entry);
+      TABLE_Y + .77 + entry * 0.34 + exit * 0.15, 0.92 + entry * 0.54);
+    const reveal = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(introFrac, .16, .84);
+    yearSleeve.rotation.set(0, .54 - .19 * reveal + .33 * exit, .08 * entry);
+    sleeveContact.rotation.z = yearSleeve.rotation.y;
+    sleeveContact.position.set(yearSleeve.position.x + .06, TABLE_Y + .006, 1.056);
+    sleeveContact.material.opacity = 1 - Math.min(1, 4 * (entry + exit));
     state.scrollOffset = reduceMotion.matches ? 0 : (cdCases.length - 1) * (1 - introFrac) ** 3;
     state.targetScrollOffset = 0;
     listeningStage.setHeroContactShadow(yearSleeve.position.x, 1.05, 1.16, (1 - entry) * (1 - exit), true);
@@ -2072,23 +2240,8 @@ function animate() {
       cd.bodyGroup.rotation.z = 0;
     }
 
-    // Blind-box Japanese washi paper seal peel-off choreography
-    if (cd.sealPeeling && cd.sealMesh.visible) {
-      cd.sealPeelProgress = Math.min(1, cd.sealPeelProgress + dt * 2.75);
-      const p = cd.sealPeelProgress;
-      const eased = p * p * (3 - 2 * p);
-      cd.sealMesh.position.set(
-        cd.sealBaseX + eased * 0.78,
-        eased * 0.24,
-        cd.sealBaseZ + Math.sin(eased * Math.PI) * 0.16
-      );
-      cd.sealMesh.rotation.set(-eased * 0.12, eased * 0.65, -eased * 0.14);
-      cd.sealMat.opacity = Math.max(0, (1 - eased) * 0.98);
-      if (p >= 1) {
-        cd.sealPeeling = false;
-        cd.sealMesh.visible = false;
-      }
-    }
+    if (cd.seal) advanceSeal(cd, dt);
+    if (cd.insert && (openFraction > .56 || !cd.targetLidAngle)) cd.discardInsert();
 
     cd.discSpinGroup.position.z = -0.002 + cd.discLift;
 
@@ -2120,6 +2273,10 @@ function animate() {
     const { fraction, current, duration } = audioEngine.getProgress();
     const activeCd = cdCases[state.selectedIndex];
     activeCd.updateLyrics(audioEngine.hasStarted ? current : null, reduceMotion.matches);
+    if (!reduceMotion.matches && !state.isEditorOpen && !giftStudio.isOpen() && audioEngine.isAdvancing) {
+      recordRhythm ??= createRecordRhythm();
+      recordRhythm.update(activeCd, audioEngine, current, isCompactLandscape || portraitOpen);
+    } else recordRhythm?.hide();
     progressFill.style.width = `${(fraction * 100).toFixed(2)}%`;
     const percent = String(Math.round(fraction * 100));
     if (progressTrack.getAttribute('aria-valuenow') !== percent) {
@@ -2136,8 +2293,11 @@ function animate() {
         bar.style.height = `${(2.5 + 8.5 * level).toFixed(1)}px`;
       });
     }
-  }
+  } else recordRhythm?.hide();
 
+  // Settle the case and camera under the opaque ribbon animation before
+  // spending GPU time on the room and its post-processing passes.
+  if (now < paintRoomAfter) return;
   listeningStage.renderRoom(renderer, camera);
   composer.render();
 }
@@ -2200,7 +2360,7 @@ async function loadMediaManifest() {
 
 function attachGalleryMedia() {
   cdCases.forEach((cd) => {
-    const entry = months[cd.album.monthNum];
+    const entry = publicMedia(cd.album);
     if (!entry) return;
     if (entry.audio) {
       const audioUrl = /^https?:\/\//.test(entry.audio)
@@ -2222,10 +2382,14 @@ function attachGalleryMedia() {
 // 10. GIFT STUDIO, RECIPIENT UNBOXING & 9:16 POSTCARD EXPORT
 // =========================================================
 const giftStudio = initGiftStudio({
+  renderPackage: createPackageRenderer(renderer, sharedResources),
   getCurrentStudio: () => state.studioTheme,
   getActiveGift: () => activeGift,
   // Only public catalogue entries can be moved into a shared link.
-  getCollectionSong: (index) => months[pad2((index % 12) + 1)],
+  getCollectionSong: (index) => {
+    const album = albums[index % albums.length];
+    return { ...publicMedia(album), coverFrame: publicFrame(album) };
+  },
 });
 
 function pauseGalleryForGift() {
@@ -2267,68 +2431,17 @@ btnExportPostcard?.addEventListener('click', () => {
   });
 });
 
-// Interactive Peel-to-Unseal Bar (supports both drag-to-peel AND single click)
-if (unsealTrack) {
-  let peelDragging = false;
-  let peelStartX = 0;
-  let peelProgress = 0;
-
-  unsealTrack.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    peelDragging = true;
-    peelStartX = e.clientX;
-    peelProgress = 0;
-    unsealTrack.setPointerCapture(e.pointerId);
-  });
-
-  unsealTrack.addEventListener('pointermove', (e) => {
-    if (!peelDragging) return;
-    const maxDrag = Math.max(120, unsealTrack.clientWidth - 46);
-    const dx = Math.max(0, e.clientX - peelStartX);
-    peelProgress = Math.min(1, dx / maxDrag);
-    if (unsealFill) unsealFill.style.width = `${(peelProgress * 100).toFixed(1)}%`;
-    if (unsealThumb) unsealThumb.style.transform = `translateX(${(peelProgress * maxDrag).toFixed(1)}px)`;
-
-    // Live subtle 3D seal lift while dragging
-    const cd = cdCases[state.selectedIndex];
-    if (cd && cd.isSealed && cd.sealMesh.visible) {
-      cd.sealMesh.position.x = cd.sealBaseX + peelProgress * 0.22;
-      cd.sealMesh.rotation.y = peelProgress * 0.24;
-    }
-
-    if (peelProgress >= 0.62) {
-      peelDragging = false;
-      if (cd) triggerUnseal(cd);
-    }
-  });
-
-  const endPeel = () => {
-    if (!peelDragging) return;
-    peelDragging = false;
-    const cd = cdCases[state.selectedIndex];
-    if (peelProgress < 0.06) {
-      // Single click/tap tears open immediately for low-friction desktop & mobile delight
-      if (cd) triggerUnseal(cd);
-    } else if (peelProgress < 0.62) {
-      // Snap back gently if user let go early
-      if (unsealFill) unsealFill.style.width = '0%';
-      if (unsealThumb) unsealThumb.style.transform = 'translateX(0px)';
-      if (cd && cd.isSealed) {
-        cd.sealMesh.position.x = cd.sealBaseX;
-        cd.sealMesh.rotation.y = 0;
-      }
-    }
-  };
-  unsealTrack.addEventListener('pointerup', endPeel);
-  unsealTrack.addEventListener('pointercancel', endPeel);
-}
-
 // Initialize Gift Recipient Mode OR Default 2026 Gallery
 if (activeGift) {
-  document.title = `To ${activeGift.to} · 声音礼盒`;
+  const address = '给' + activeGift.to;
+  const signature = activeGift.from && '— ' + activeGift.from;
+  document.title = 'Bela Records · 声音礼盒';
   document.body.classList.add('receiving');
-  if (mastheadYear) mastheadYear.textContent = `TO ${activeGift.to}`;
-  if (mastheadSub) mastheadSub.textContent = `FROM ${activeGift.from} · ${albums.length} DISC${albums.length > 1 ? 'S' : ''}`;
+  if (mastheadYear) mastheadYear.textContent = address;
+  if (mastheadSub) {
+    mastheadSub.textContent = signature;
+    mastheadSub.hidden = !signature;
+  }
   if (giftNavBar) giftNavBar.classList.remove('hidden');
   btnTour.hidden = btnOpenEditor.hidden = btnOpenGiftStudio.hidden = true;
 
@@ -2336,8 +2449,9 @@ if (activeGift) {
   cdCases.forEach((cd) => {
     const a = cd.album;
     const lock = getUnlockCountdown(a.unlockDate);
-    if (lock.locked || (a.sealText && !unsealedIds.has(a.id))) {
-      cd.setSealed(true, lock);
+    const blind = Boolean(a.sealText) || lock.locked;
+    if (lock.locked || ((blind || cd.index === initialScroll) && !unsealedIds.has(a.id))) {
+      cd.attachSeal(sealInscription(a.sealText, lock, activeGift.to), lock, blind);
     }
     if (a.audioUrl) {
       audioEngine.registerAudioUrl(a.id, a.audioUrl, a.title);
@@ -2347,27 +2461,12 @@ if (activeGift) {
   // Ensure Browse focus caption reflects sealed state immediately (no spoiler!)
   requestAnimationFrame(() => syncFocusReadout(Math.round(initialScroll), true));
 
-  // Show Recipient Opening Envelope Curtain
-  if (giftCurtain) {
-    if (giftEnvKicker) {
-      giftEnvKicker.textContent =
-        albums.length === 1
-          ? 'SINGLE'
-          : `${albums.length} DISCS`;
-    }
-    if (giftEnvTo) giftEnvTo.textContent = `To ${activeGift.to}`;
-    if (giftEnvGreeting) giftEnvGreeting.textContent = activeGift.greeting;
-    if (giftEnvFrom) giftEnvFrom.textContent = `From ${activeGift.from}`;
-    setPanelOpen(giftCurtain, true);
-
-    btnOpenGiftCurtain?.addEventListener('click', () => {
-      audioEngine.playCaseClick(true);
-      setPanelOpen(giftCurtain, false);
-      if (albums.length === 1) {
-        setTimeout(() => enterInspectMode(0), 220);
-      }
-    });
-  }
+  enableMailer(() => {
+    audioEngine.playPaperTear();
+    if (albums.length === 1) enterInspectMode(0);
+    paintRoomAfter = reduceMotion.matches ? 0 : performance.now() + 380;
+    requestAnimationFrame(animate);
+  });
 } else {
   attachGalleryMedia();
   loadPreviewLyrics(albums[Math.round(initialScroll)]?.lyrics);
@@ -2380,5 +2479,7 @@ window.addEventListener('hashchange', () => {
   }
 });
 
-animate();
+// Warm up one frame, then let the renderer sleep while the letter is read.
+if (activeGift) updateGallery(0);
+else animate(0);
 document.body.removeAttribute('aria-busy');

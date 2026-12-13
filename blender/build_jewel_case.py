@@ -1,5 +1,5 @@
 """
-Procedural high-fidelity CD jewel case for Bela Music Gallery.
+Procedural high-fidelity CD jewel case for Bela Records.
 
 Run:
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \

@@ -168,8 +168,7 @@ body[data-theme="dark"] .film-overlay {
   color: var(--text-primary);
 }
 .masthead-sub {
-  font: 600 11px/1.35 var(--mono);
-  letter-spacing: .13em;
+  font: 500 12px/1.35 var(--display);
   color: var(--text-secondary);
 }
 body[data-theme="dark"] .gallery-masthead .label-mark { box-shadow: inset 0 0 0 1px #ffffff42; }
@@ -328,7 +327,7 @@ button:focus-visible {
 .receiving .top-divider { display: none; }
 .touring .minimal-top-right { padding: 4px; }
 .hidden { visibility: hidden; }
-.app-toast.hidden,.gift-curtain.hidden { transition: opacity .4s, visibility 0s .4s; }
+.app-toast.hidden { transition: opacity .4s, visibility 0s .4s; }
 
 /* Minimal tour indicator (ONLY visible while auto-tour is running) */
 .tour-badge {
@@ -1172,7 +1171,7 @@ button:focus-visible {
 
 /* =========================================================
    3D Sound Gift Box UI — Top CTA, Envelope Curtain,
-   Peel-to-Unseal Strip, Gift Studio Modal & Toast
+   Gift Studio Modal & Toast
    ========================================================= */
 .gift-cta-pill {
   appearance: none;
@@ -1257,158 +1256,6 @@ button:focus-visible {
   transform: translateY(-1px);
 }
 
-/* Recipient Opening Envelope Curtain */
-.gift-curtain {
-  position: fixed;
-  inset: 0;
-  z-index: 55;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: #15141259;
-  backdrop-filter: blur(26px);
-  -webkit-backdrop-filter: blur(26px);
-  opacity: 1;
-  transition: opacity 0.55s var(--ease-smooth), transform 0.55s var(--ease-smooth);
-}
-
-.gift-curtain.hidden {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.gift-mailer {
-  width: min(420px, 85vw);
-  position: relative;
-  isolation: isolate;
-  transform: translateX(-9%);
-}
-.gift-mailer .gs-record {
-  top: 2%;
-  bottom: auto;
-  width: 84%;
-  right: -22%;
-  z-index: -1;
-  animation: revealDisc .9s var(--ease-smooth);
-}
-@keyframes revealDisc {
-  from { transform: translateX(-25%) rotate(-30deg); }
-}
-.gift-envelope-card {
-  min-height: min(370px,74dvh);
-  max-height: 85dvh;
-  overflow: auto;
-  padding: clamp(24px,4vw,38px);
-  border-radius: 5px;
-  background: linear-gradient(90deg, #221b1621, #ffffff12 2%,transparent 4%), var(--paper);
-  color: var(--ink);
-  box-shadow: var(--print-shadow);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
-}
-.mail-imprint {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 14px;
-}
-#gift-env-kicker { color: var(--stamp); }
-.gift-env-to { font: 500 clamp(32px,4vw,49px)/1.2 var(--display); margin-top: 6px; overflow-wrap: anywhere; }
-.gift-env-greeting { font: 500 19px/1.7 var(--display); white-space: pre-line; overflow-wrap: anywhere; }
-.gift-env-from { font-size: 14px; color: var(--pencil); margin-bottom: 12px; overflow-wrap: anywhere; }
-.gift-env-open-btn {
-  margin-top: auto;
-  appearance: none;
-  border: none;
-  border-radius: 25px;
-  padding: 12px 27px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 14px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: transform .26s var(--ease-spring), background .2s ease;
-}
-.gift-env-open-btn:hover { background: var(--stamp); transform: translateX(2px); }
-.gift-env-open-btn:active { transform: scale(.96); }
-
-/* Tactile Peel-to-Unseal Strip */
-.unseal-bar {
-  position: fixed;
-  left: 50%;
-  bottom: max(92px, calc(var(--safe-bottom) + 84px));
-  transform: translateX(-50%);
-  z-index: 28;
-  width: min(310px, calc(100vw - 48px));
-  transition: opacity 0.28s ease, transform 0.3s var(--ease-spring);
-}
-
-.unseal-bar.hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 10px) scale(0.96);
-}
-
-.unseal-track {
-  position: relative;
-  height: 46px;
-  border-radius: 999px;
-  background: var(--surface-solid);
-  border: 1px dashed color-mix(in srgb, var(--accent-warm) 55%, var(--border-strong));
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.unseal-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0%;
-  background: color-mix(in srgb, var(--accent-warm) 18%, transparent);
-  pointer-events: none;
-}
-
-.unseal-thumb {
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--accent-warm);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  pointer-events: none;
-}
-
-.unseal-label {
-  position: relative;
-  z-index: 1;
-  padding-left: 26px;
-  font-size: 12.5px;
-  font-weight: 560;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-  pointer-events: none;
-}
-
 /* Global Floating Toast */
 .app-toast {
   position: fixed;
@@ -1445,19 +1292,12 @@ button:focus-visible {
     font-size: 11px;
   }
   .gift-nav-bar {
-    top: max(42px, calc(var(--safe-top) + 36px));
+    top: max(60px, calc(var(--safe-top) + 54px));
     left: max(16px, calc(var(--safe-left) + 12px));
   }
   body.is-inspect .gift-nav-bar {
     top: max(18px, calc(var(--safe-top) + 14px));
     left: max(74px, calc(var(--safe-left) + 70px));
-  }
-  .unseal-bar {
-    bottom: max(58px, calc(var(--safe-bottom) + 54px));
-  }
-  .gift-envelope-card {
-    padding: 24px 28px;
-    gap: 10px;
   }
 }
 
@@ -1480,21 +1320,14 @@ button:focus-visible {
 @media (max-width: 700px) {
   .formation { display: none; }
   .minimal-top-right .gift-cta-pill .label-mark { display: none; }
-  .gift-mailer { width: min(370px,77vw); transform: translateX(-4%); }
-  .gift-mailer .gs-record { right: -16%; }
-  .mail-imprint { font-size: 9px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .gift-mailer { width: min(320px,65vw); }
-  .gift-envelope-card { padding: 20px 24px; gap: 9px; }
-  .gift-env-to { font-size: 30px; }
-  .gift-env-greeting { font-size: 16px; }
   .tour-badge { left: max(74px, calc(var(--safe-left) + 70px)); }
   .tour-name { display: none; }
   .focus-play { width: 22px; height: 22px; }
 }
 @media (max-width: 700px) and (orientation: landscape) {
-  .gallery-masthead .label-mark,.masthead-sub { display:none; }
+  .gallery-masthead .label-mark,body:not(.receiving) .masthead-sub { display:none; }
   .minimal-top-right { gap: 2px; }
   .browse-dock .pill-btn { padding-inline: 13px; }
 }

@@ -4,6 +4,16 @@
  * Advent time-locks, and handwritten marker strokes) directly into `#gift=...`.
  */
 
+import { normalizeCoverFrame } from './coverCrop.js';
+
+// The outer address tag is distinct from a private per-disc blind seal.
+export function sealInscription(text, lock, to) {
+  const name = to?.trim();
+  if (text?.trim()) return text.trim();
+  if (lock.locked) return '到期亲启';
+  return name && name !== '你' ? name + ' 亲启' : '亲启';
+}
+
 function toBase64Url(bytes) {
   let binary = '';
   const chunk = 0x8000;
@@ -171,19 +181,17 @@ export async function parseGiftFromHash(hashStr = window.location.hash) {
         catalog: count === 1 ? 'SINGLE · 01' : `DISC ${num}`,
         title: d.t || `Track ${num}`,
         trackTitle: d.t || `Track ${num}`,
-        artist: d.a || (raw.fr ? `From ${raw.fr}` : 'Mixtape'),
+        artist: d.a || '纯音乐',
         year: String(new Date().getFullYear()),
-        moodTag: d.rp ? '回刻赠礼' : d.s ? d.s : count === 1 ? '单曲情书' : '声音盲盒',
+        moodTag: d.rp ? '回赠唱片' : d.s ? d.s : count === 1 ? '单曲情书' : '声音盲盒',
         playCount: 1,
-        peakHour: d.d ? `${d.d} 解锁` : raw.to ? `To ${raw.to}` : '专属刻录',
+        peakHour: d.d ? `${d.d} 解锁` : raw.to ? `给${raw.to}` : '',
         memoryQuote: d.q || raw.g || d.t || '给你的一首歌',
         chorusStartSec: 0,
         style: `gift-${d.cs || 'cotton'}`,
         coverStyle: d.cs || 'cotton',
         coverUrl: d.c || '',
-        coverFrame: Array.isArray(d.cf) && d.cf.length === 3 && d.cf.every(Number.isFinite)
-          ? [Math.max(-40, Math.min(40, d.cf[0])), Math.max(-40, Math.min(40, d.cf[1])),
-             Math.max(65, Math.min(155, d.cf[2]))] : null,
+        coverFrame: normalizeCoverFrame(d.cf),
         audioUrl: d.u || '',
         sealText: d.s || '',
         unlockDate: d.d || '',
@@ -199,8 +207,8 @@ export async function parseGiftFromHash(hashStr = window.location.hash) {
     return {
       id: raw.id || 'gift',
       to: raw.to || '你',
-      from: raw.fr || '一位朋友',
-      greeting: raw.g || '亲手为你刻了一盒 3D 唱片，掀开盒盖听见我的心意。',
+      from: raw.fr || '',
+      greeting: raw.g || '',
       studio: raw.st || 'warm-oak',
       items,
     };

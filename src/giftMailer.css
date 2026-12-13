@@ -1,0 +1,320 @@
+/* Overhead view of the table chosen by the sender. The 3D room underneath
+   is visible only after the letter is opened. */
+.gift-curtain {
+  --desk: url('/textures/table-warm.jpg');
+  --branch: url('/textures/mailer/shade.svg') -4vw -3dvh / min(58vw,77dvh) auto no-repeat;
+  --shade: #30241e47;
+  --glow: #fff2d757;
+  --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' width='180' height='180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.79' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.29'/%3E%3C/svg%3E");
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #ab8964 var(--desk) center / cover;
+  color: #30251e;
+  isolation: isolate;
+  outline: none;
+}
+.gift-curtain.hidden { display: none; }
+.gift-curtain[data-room="gallery-mist"] {
+  --desk: url('/textures/table-gallery.jpg');
+  --shade: #18233436;
+  --glow: #e4f3ff85;
+}
+.gift-curtain[data-room="midnight-bar"] {
+  --desk: url('/textures/table-midnight.jpg');
+  --shade: #0c0c1f92;
+  --glow: #ffc48f2d;
+}
+.gift-curtain::before, .gift-curtain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gift-curtain::before {
+  background:
+    radial-gradient(ellipse at 36% 27%, var(--glow), transparent 55%),
+    radial-gradient(ellipse 67% 79% at 47% 43%, transparent 32%, var(--shade) 98%);
+}
+.gift-curtain::after {
+  background: linear-gradient(124deg, var(--shade) 5%, transparent 15% 26%, #48332414 30%, transparent 34% 66%, var(--shade) 74% 78%, transparent 85%);
+  mix-blend-mode: multiply;
+}
+.gift-curtain[data-room="warm-oak"]::after {
+  background:
+    var(--branch),
+    linear-gradient(123deg,#32271a30 4%,transparent 29% 74%,#361e123d 76% 83%,#1c181c08 85%),
+    linear-gradient(26deg,#39261219 5%,transparent 18% 76%,#29271d2e 80% 84%,#43301b04 89%);
+  opacity: .72;
+}
+.gift-curtain[data-room="midnight-bar"]::after {
+  background: radial-gradient(ellipse 57% 69% at 42% 38%, #ffd99b1a 38%, #47211b32 68%, #120b2373);
+}
+.gift-mailer {
+  --start-x: -51%;
+  --start-y: 0;
+  --pull-x: -27%;
+  --pull-y: -8%;
+  --disc-scale: 1;
+  --slide: translate(-155%, 21%) rotate(-9deg);
+  position: relative;
+  width: min(56vw, 69dvh, 560px);
+  aspect-ratio: 1;
+  container-type: inline-size;
+  transform: translate(-26%, 5%) rotate(-3.4deg);
+}
+/* Pull more paper out before asking the reader to scroll. Keep the outer
+   dimensions fixed so reflowing the message cannot trigger a resize loop. */
+.gift-mailer > * {
+  --extra: clamp(0px, var(--overflow, 0px), min(28cqw, 91dvh - 112cqw));
+}
+.mailer-disc {
+  position: absolute;
+  left: 59.5%;
+  top: 3.6%;
+  width: 92.8%;
+  aspect-ratio: 1;
+  background: url('/textures/mailer/silver.webp') center / contain no-repeat;
+  border-radius: 50%;
+  box-shadow: 1px 2px 2px #190c0463, 1.4cqw 2.4cqw 3cqw -.95cqw #2d17084d;
+  animation: slideSilver .95s .12s var(--turn) backwards;
+}
+.mailer-disc::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from 4deg, transparent 8deg, #fff9 26deg, #fffae535 34deg, transparent 56deg 179deg, #fff9 206deg, transparent 232deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 27%, black 31% 97%, transparent 99%);
+  mask-image: radial-gradient(circle closest-side, transparent 27%, black 31% 97%, transparent 99%);
+  opacity: 0;
+  transition: transform .7s var(--turn), opacity .42s;
+}
+.mailer-pocket {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  translate: 0 calc(var(--extra) * .5);
+  border-radius: .7cqw;
+  background: var(--grain), linear-gradient(102deg,#92383b,#63222a 36%,#49151d 100%);
+  box-shadow: inset 1px 1px 1px #ffaf937a, inset -.4cqw -.4cqw .6cqw #20090d96,
+    1px 2px 1px #321314, .45cqw .95cqw .95cqw #1a040552, 1.3cqw 2.8cqw 3.5cqw -.8cqw #2a0e0873;
+}
+.mailer-pocket::after {
+  content: '';
+  position: absolute;
+  inset: 50% -.1% -.12%;
+  background: url('/textures/mailer/pocket.webp') center / 100% 100%;
+  filter: drop-shadow(0 -1px 1px #360b0742) drop-shadow(.5cqw .45cqw .76cqw #28090268);
+  pointer-events: none;
+}
+.mailer-paper {
+  position: absolute;
+  left: 4.9%;
+  top: calc(-6.4% - var(--extra));
+  width: 90.2%;
+  height: calc(89% + var(--extra));
+  rotate: 2.25deg;
+  background: var(--grain), linear-gradient(121deg,#fffbed, #f8f1de 53%, #e5d6bb);
+  border-radius: .25cqw;
+  box-shadow: inset 1px 1px 1px #fffde9, inset -1px 0 #d8c69b, 1px 1px 1px #685035ad,
+    .6cqw 1.1cqw 1.4cqw -.3cqw #2e110b55, 1.1cqw 2cqw 3.4cqw #511b1140;
+  animation: slipLetter .86s var(--turn) backwards;
+}
+.mailer-paper::before {
+  content: '';
+  position: absolute;
+  top: 6%;
+  right: 4.6%;
+  width: 34%;
+  aspect-ratio: 210/148;
+  background: url('/textures/mailer/gramophone.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+.gift-letter {
+  --hand: "Snell Roundhand", "Kaiti SC", STKaiti, KaiTi, "Segoe Script", "Songti SC", cursive;
+  --written: "Kaiti SC", STKaiti, KaiTi, "Songti SC", "Noto Serif CJK SC", serif;
+  position: absolute;
+  inset: 5.3cqw 9% 28.5cqw;
+  padding-top: 3.5cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 2cqw;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #805c3a66 transparent;
+  color: #302622;
+}
+.gift-letter > * { flex: none; }
+.gift-letter[tabindex] {
+  mask-image: linear-gradient(transparent, black var(--above, 0px), black calc(100% - var(--below, 16px)), transparent);
+  padding-block: 5px;
+}
+#gift-env-to {
+  width: 67%;
+  font: 400 10.4cqw/1.34 var(--hand);
+  padding-inline: .5cqw 2cqw;
+  margin-bottom: auto;
+}
+#gift-env-to span { font: 400 max(14px,.59em) var(--written); }
+#gift-env-greeting {
+  font: 400 max(16px,5.7cqw)/1.64 var(--written);
+  padding-left: 3cqw;
+  margin-block: auto;
+  letter-spacing: .04em;
+  white-space: pre-line;
+  text-wrap: balance;
+}
+#gift-env-from {
+  align-self: flex-end;
+  padding-inline: 1.5cqw 4cqw;
+  color: #792628;
+  font: 400 7.8cqw/1.32 var(--hand);
+  margin-top: auto;
+}
+.gift-letter:has(#gift-env-greeting[hidden]):not([data-fit="long"]) #gift-env-to {
+  width: 100%;
+  text-align: center;
+  text-wrap: balance;
+  margin-top: 21cqw;
+}
+.gift-letter[data-fit="compact"],.gift-letter[data-fit="long"] {
+  padding-block: 1cqw;
+  gap: 1.1cqw;
+}
+.gift-letter[data-fit="compact"] #gift-env-to { font-size: max(20px,7.4cqw); }
+.gift-letter[data-fit="compact"] #gift-env-greeting { font-size: max(15px,4.9cqw); }
+.gift-letter[data-fit="compact"] #gift-env-from { font-size: max(18px,6cqw); }
+.mailer-paper:has([data-fit="long"])::before { display: none; }
+.gift-letter[data-fit="long"] #gift-env-to { width: 100%; font-size: max(18px,5.6cqw); }
+.gift-letter[data-fit="long"] #gift-env-greeting {
+  font-size: max(14px,3.9cqw);
+  line-height: 1.55;
+  padding: 0;
+  letter-spacing: normal;
+  text-wrap: wrap;
+}
+.gift-letter[data-fit="long"] #gift-env-from { font-size: max(16px,4.8cqw); padding-inline: 1cqw; }
+
+.mailer-ribbon {
+  --draw: 0%;
+  position: absolute;
+  z-index: 1;
+  top: 70%;
+  left: -.28%;
+  width: 100.56%;
+  height: 24%;
+  overflow: hidden;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #531e19;
+  touch-action: pan-y pinch-zoom;
+}
+.mailer-tie {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  transform: translateX(var(--draw));
+}
+/* The two lengths of ribbon meet directly beneath the wax. Both return
+   around the sleeve edges, leaving the silver face of the CD clear. */
+.mailer-ribbon::before, .mailer-tie::before {
+  content: '';
+  position: absolute;
+  inset: 24% 0;
+  background: url('/textures/mailer/ribbon.webp') center / 100% 100%;
+  filter: drop-shadow(0 1px 1px #1f090782) drop-shadow(.55cqw .85cqw .8cqw #3104047a);
+}
+.mailer-ribbon::before {
+  clip-path: inset(-30% 64% -36% 0);
+  transform: translateX(calc(-.56 * var(--draw)));
+}
+.mailer-tie::before { clip-path: inset(-30% 0 -36% 34%); }
+.mailer-ribbon::before, .mailer-tie { transition: transform .34s var(--turn); }
+.mailer-ribbon.pulling { cursor: grabbing; }
+.mailer-ribbon.pulling::before, .mailer-ribbon.pulling .mailer-tie { transition: none; }
+.mailer-wax {
+  width: 22%;
+  aspect-ratio: 1;
+  background: url('/textures/mailer/wax.webp') center / contain no-repeat;
+  filter: drop-shadow(.2cqw .36cqw .18cqw #290c0790) drop-shadow(1cqw 1.4cqw .98cqw #2406026b);
+  transform: rotate(-8deg);
+  transition: transform .42s var(--turn);
+}
+.mailer-pull {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2.2cqw;
+  font: 600 max(14px,3.95cqw)/1.12 var(--display);
+  text-shadow: 0 1px #ffebba99;
+  letter-spacing: .14em;
+}
+.mailer-pull svg { width: 6.5cqw; transition: transform .42s var(--turn); }
+.mailer-ribbon:focus-visible { outline: 2px solid #fff5da; outline-offset: 0; }
+.mailer-ribbon:disabled { cursor: progress; }
+@media (hover: hover) {
+  .mailer-ribbon:enabled:hover .mailer-wax { transform: translateY(-.55cqw) rotate(-2deg); }
+  .mailer-ribbon:enabled:hover svg { transform: translateX(1.3cqw); }
+  .gift-mailer:hover .mailer-disc::after { opacity: .69; transform: rotate(34deg); }
+}
+.mailer-ribbon:active .mailer-wax { scale: .95; }
+
+@media (max-aspect-ratio: 3/4) {
+  .gift-curtain { --branch: url('/textures/mailer/shade.svg') -2.5vw -4dvh / 106vw auto no-repeat; }
+  .gift-mailer {
+    --start-x: 0;
+    --start-y: 50%;
+    --pull-x: -1%;
+    --pull-y: 26%;
+    --disc-scale: .93;
+    --slide: translate(6%, 144%) rotate(6deg);
+    width: min(82vw, 55dvh, 545px);
+    transform: translate(-2.6%,22%) rotate(-3deg);
+  }
+  .gift-mailer > * { --extra: clamp(0px, var(--overflow, 0px), min(42cqw, 92dvh - 150cqw)); }
+  .mailer-disc { left: 12%; top: calc(-46% - var(--extra) * .5); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .gift-mailer { width: min(56vw,76dvh); --disc-scale: .8; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 5/3) {
+  /* A wider stationery envelope on short landscape displays. */
+  .gift-mailer:has([data-fit="long"]) {
+    width: 100dvh;
+    height: 76dvh;
+    transform: translate(-20%,4%) rotate(-2deg);
+  }
+  .gift-mailer:has([data-fit="long"]) > * { --extra: clamp(0px, var(--overflow, 0px), 6dvh); }
+  .gift-mailer:has([data-fit="long"]) .mailer-disc { width: 70.5%; left: 69%; }
+  .gift-letter[data-fit="long"] { inset: 4dvh 7% 21dvh; padding-block: 0; gap: .8cqw; }
+  .gift-letter[data-fit="long"] #gift-env-greeting { line-height: 1.42; }
+}
+
+/* A single gesture releases the wax and lets the letter, sleeve and CD
+   separate. The sealed case in the room is ready to take over underneath. */
+@keyframes slideSilver { from { translate: var(--start-x) var(--start-y); rotate: -24deg; } }
+@keyframes slipLetter { from { translate: 0 16%; } }
+@keyframes slipPocket { to { transform: var(--slide); } }
+@keyframes turnDisc { to { transform: translate(var(--pull-x), var(--pull-y)) rotate(38deg) scale(var(--disc-scale)); } }
+@keyframes revealTable { 0%, 56% { opacity: 1; } 100% { opacity: 0; } }
+.gift-curtain.unwrapping { animation: revealTable 1s ease-in-out both; }
+.unwrapping .mailer-ribbon { --draw: 80%; pointer-events: none; }
+.unwrapping .mailer-ribbon::before, .unwrapping .mailer-tie {
+  transition: transform .39s cubic-bezier(.36,0,.45,1);
+}
+.unwrapping .mailer-pocket { animation: slipPocket .54s .19s cubic-bezier(.55,0,.7,1) both; }
+.unwrapping .mailer-disc { animation: turnDisc .54s .26s var(--turn) both; }
+.gift-curtain.unwrapping .mailer-disc::after { transform: rotate(142deg); opacity: .86; }
+@media (prefers-reduced-motion: reduce) {
+  .gift-curtain, .gift-curtain * { animation: none !important; }
+}

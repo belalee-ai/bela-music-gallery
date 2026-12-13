@@ -7,8 +7,8 @@ import {
   createDiscTextureFromImage,
   createSpineTexture,
   createBookletCardTexture,
-  createBlindBoxSealTexture,
 } from '../materials/cdTextures.js';
+import { createPaperSeal } from './paperSeal.js';
 import { createCdIridescentMaterial } from '../materials/iridescentShader.js';
 import { createLyricPaper, createLyricWheel } from '../materials/lyricBooklet.js';
 
@@ -389,7 +389,6 @@ export function createSharedCaseResources(polyMaps, caseModel = null) {
       lidRimGeom,
       lidFaceGeom,
       bookletCardGeom,
-      sealGeom: new THREE.PlaneGeometry(lidW - 0.016, lidH - 0.016),
       clipTabGeom,
       hingePinGeom,
       spineRibGeom,
@@ -601,21 +600,6 @@ export function createCdCase(album, index, shared, artwork) {
   bookletMesh.rotation.y = Math.PI;
   lidPivot.add(bookletMesh);
 
-  // Translucent Japanese washi blind-box paper seal mounted on exterior of lid
-  const sealMat = new THREE.MeshStandardMaterial({
-    roughness: 0.88,
-    metalness: 0.01,
-    transparent: true,
-    opacity: 0.98,
-    depthWrite: false,
-    side: THREE.FrontSide,
-  });
-  const sealMesh = new THREE.Mesh(G.sealGeom, sealMat);
-  const sealBaseZ = PM ? 0.030 : 0.029;
-  sealMesh.position.set(lidCenterX, 0, sealBaseZ);
-  sealMesh.visible = false;
-  lidPivot.add(sealMesh);
-
   if (!PM) {
   // Top & bottom booklet retainer tabs on inside of lid
   const topTab = new THREE.Mesh(G.clipTabGeom, M.plasticRimMat);
@@ -654,7 +638,7 @@ export function createCdCase(album, index, shared, artwork) {
   // Live method to swap cover art when user drops an image file
   function setCustomCoverImage(img, cover) {
     coverArt = img;
-    const newTex = createDiscTextureFromImage(img, album, cover);
+    const newTex = img ? createDiscTextureFromImage(img, album, cover) : createDiscLabelTexture(album);
     if (discFrontMat.map) discFrontMat.map.dispose();
     discFrontMat.map = newTex;
     discFrontMat.needsUpdate = true;
@@ -662,10 +646,11 @@ export function createCdCase(album, index, shared, artwork) {
 
   // Live refresh of 3D Spine, Booklet Memory Card, and procedural Disc print after editing
   function refreshMetadataTextures() {
-    const newSpine = createSpineTexture(album);
-    if (spineMat.map) spineMat.map.dispose();
-    spineMat.map = newSpine;
-    spineMat.needsUpdate = true;
+    // A late artwork download must not reveal a blind track on its spine.
+    if (!caseObj.isSealed) {
+      spineMat.map.dispose();
+      spineMat.map = createSpineTexture(album);
+    }
 
     const newBooklet = makeBookletTexture();
     if (bookletMat.map) bookletMat.map.dispose();
@@ -701,10 +686,6 @@ export function createCdCase(album, index, shared, artwork) {
     iridescentMat,
     bookletMat,
     bookletMesh,
-    sealMesh,
-    sealMat,
-    sealBaseX: lidCenterX,
-    sealBaseZ,
     hitBox,
     setCustomCoverImage,
     releaseLyrics,
@@ -718,29 +699,47 @@ export function createCdCase(album, index, shared, artwork) {
     },
     refreshMetadataTextures,
     setHeroOptics,
-    setSealed(sealed, lockInfo = null) {
-      caseObj.isSealed = !!sealed;
-      caseObj.lockInfo = lockInfo;
-      if (sealed) {
-        const nextTex = createBlindBoxSealTexture(album, lockInfo);
-        if (sealMat.map) sealMat.map.dispose();
-        sealMat.map = nextTex;
-        sealMat.opacity = 0.98;
-        sealMat.needsUpdate = true;
-        sealMesh.position.set(lidCenterX, 0, sealBaseZ);
-        sealMesh.rotation.set(0, 0, 0);
-        sealMesh.scale.set(1, 1, 1);
-        sealMesh.visible = true;
-        caseObj.sealPeelProgress = 0;
-      } else {
-        sealMesh.visible = false;
-        caseObj.sealPeelProgress = 1;
+    // The same physical strip is used on the gift workbench and in the gallery.
+    attachSeal(message, lock, conceal = true) {
+      caseObj.seal?.dispose();
+      caseObj.seal = createPaperSeal(bodyGroup, {
+        width: PM ? CASE_W : CASE_W + .008,
+        front: .052, back: PM ? -.055 : -.088, number: album.monthNum, conceal,
+      });
+      caseObj.seal.print(message, lock);
+      if (conceal || caseObj.isSealed) {
+        spineMat.map.dispose();
+        spineMat.map = createSpineTexture(conceal ? { ...album, title: '', artist: '',
+          moodTag: '', spineBg: '#e8ddc6', spineFg: '#211e19', accent: '#742931' } : album);
+      }
+      caseObj.isSealed = conceal;
+    },
+    removeSeal(opening) {
+      // Let the front insert swing away inside the lid. It is out of view
+      // by the time the reverse side with the handwritten note faces us.
+      if (opening && caseObj.seal.sleeve) {
+        caseObj.insert = caseObj.seal.sleeve;
+        lidPivot.add(caseObj.insert);
+        caseObj.insert.position.sub(lidPivot.position);
+      }
+      caseObj.seal.dispose();
+      caseObj.seal = null;
+      if (caseObj.isSealed) {
+        caseObj.isSealed = false;
+        spineMat.map.dispose();
+        spineMat.map = createSpineTexture(album);
       }
     },
-    // Blind-box & time-lock state
+    discardInsert() {
+      const insert = caseObj.insert;
+      insert.removeFromParent();
+      insert.geometry.dispose();
+      insert.material.map.dispose();
+      insert.material.dispose();
+      caseObj.insert = null;
+    },
     isSealed: false,
-    lockInfo: null,
-    sealPeelProgress: 1,
+    sealPeelProgress: 0,
     lockShake: 0,
     // Animation state fields
     currentPos: new THREE.Vector3(),

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-ROOT = Path('/Users/lidali/github/bela-music-gallery')
+ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'references'
 OUT = ROOT / 'public' / 'covers'
 OUT.mkdir(parents=True, exist_ok=True)
